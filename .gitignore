@@ -1,0 +1,7 @@
+node_modules
+dist
+.vite
+.tmp
+*.local
+.DS_Store
+coverage

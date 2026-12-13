@@ -1,0 +1,64 @@
+@import '../shared.css';
+
+body {
+  width: 380px;
+}
+
+main {
+  padding: 14px 14px 16px;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.brand {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.brand h1 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.lede {
+  margin: 2px 0 0;
+  font-size: 12px;
+}
+
+.linkish {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 700;
+  padding: 4px 0;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 8px;
+  font-size: 14px;
+}
+
+.meta {
+  margin: 0 0 10px;
+  font-size: 12px;
+}
+
+.list {
+  max-height: 420px;
+  overflow: auto;
+}
+
+h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+}

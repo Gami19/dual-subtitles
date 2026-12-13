@@ -1,0 +1,151 @@
+:root {
+  color-scheme: light;
+  --bg: #f3efe6;
+  --card: #fffdf8;
+  --ink: #1c2430;
+  --muted: #5e6876;
+  --line: #e3d9c6;
+  --accent: #c9842a;
+  --accent-ink: #1c1406;
+  --sage: #1f6f62;
+  --danger: #9a3b32;
+  font-family:
+    'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP',
+    'Yu Gothic UI', 'Yu Gothic', Meiryo, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+.mark {
+  display: grid;
+  gap: 3px;
+  width: 18px;
+}
+
+.mark span {
+  display: block;
+  height: 4px;
+  border-radius: 999px;
+  background: #1c2430;
+}
+
+.mark span:last-child {
+  width: 70%;
+  background: #1f6f62;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: 0.02em;
+}
+
+.lede,
+.hint,
+.meta {
+  color: var(--muted);
+}
+
+.word-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+
+.word-card header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.term {
+  font-size: 16px;
+}
+
+.time {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.meaning,
+.sentence,
+.sentence-tr {
+  margin: 4px 0 0;
+  line-height: 1.45;
+}
+
+.meaning {
+  color: var(--sage);
+}
+
+.sentence,
+.sentence-tr {
+  color: var(--muted);
+  font-size: 12px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.card-actions button,
+.ghost,
+.primary,
+.danger {
+  border-radius: 999px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+}
+
+.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+.danger {
+  color: var(--danger);
+}
+
+.empty {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.6;
+}

@@ -1,0 +1,234 @@
+import { findActiveCue } from '../core/captions/sync';
+import { toPublicSettings } from '../core/settings';
+import type { Cue } from '../core/types';
+import { createSavedWord } from '../core/words';
+import { ja } from '../i18n/ja';
+import type { Platform } from '../platforms/types';
+import { canonicalWatchUrl } from '../platforms/youtube/url';
+import { loadSettings } from '../storage/settings-store';
+import { addWord } from '../storage/words-store';
+import { SubtitleOverlay } from './overlay';
+import { bindPlayback } from './playback';
+import { requestTranslations } from './translate-client';
+
+const CHUNK_SIZE = 24;
+
+export function startPlatform(platform: Platform): void {
+  platform.ensurePageStyle();
+  let session = 0;
+  let stopClock: (() => void) | null = null;
+  let cues: Cue[] = [];
+  let translations = new Map<string, string>();
+  let trackLang = 'en';
+  let targetLang = 'ja';
+  let videoId = '';
+  let video: HTMLVideoElement | null = null;
+  let lastTimeMs = 0;
+
+  const overlay = new SubtitleOverlay({
+    onPause: () => video?.pause(),
+    onResume: () => {
+      void video?.play();
+    },
+    onLookup: async (word, sentence) => {
+      const response = await requestTranslations({
+        texts: [word],
+        contexts: [sentence],
+        sourceLang: trackLang,
+        targetLang,
+        mode: 'word',
+      });
+      const error = response.errors[0];
+      if (error) throw new Error(error);
+      return response.translations[0] ?? '';
+    },
+    onSave: async (payload) => {
+      if (!videoId) throw new Error(ja.translateFailed);
+      const timestampSec = video ? video.currentTime : lastTimeMs / 1000;
+      await addWord(
+        createSavedWord({
+          ...payload,
+          videoId,
+          videoUrl: canonicalWatchUrl(videoId),
+          timestampSec,
+          sourceLang: trackLang,
+          targetLang,
+        }),
+      );
+    },
+  });
+
+  const paint = () => {
+    if (platform.isAdPlaying()) {
+      overlay.setAdMode(true);
+      return;
+    }
+    overlay.setAdMode(false);
+    const cue = findActiveCue(cues, lastTimeMs);
+    overlay.setCue(cue, cue ? (translations.get(cue.id) ?? null) : null);
+  };
+
+  const boot = debounce(() => {
+    void (async () => {
+      const token = ++session;
+      stopClock?.();
+      stopClock = null;
+      cues = [];
+      translations = new Map();
+      const url = new URL(location.href);
+      const nextVideoId = platform.matches(url)
+        ? platform.getVideoId(url)
+        : null;
+      if (!nextVideoId) {
+        overlay.unmount();
+        platform.hideNativeSubtitles(false);
+        video = null;
+        videoId = '';
+        return;
+      }
+
+      const settings = toPublicSettings(await loadSettings());
+      if (token !== session) return;
+      if (!settings.enabled) {
+        overlay.unmount();
+        platform.hideNativeSubtitles(false);
+        return;
+      }
+
+      const nextVideo = await waitFor(() => platform.getVideoElement(), 8000);
+      const container = platform.getContainer();
+      if (token !== session) return;
+      if (!nextVideo || !container) {
+        platform.hideNativeSubtitles(false);
+        return;
+      }
+
+      video = nextVideo;
+      videoId = nextVideoId;
+      targetLang = settings.targetLang;
+      trackLang = settings.sourceLang === 'auto' ? 'en' : settings.sourceLang;
+      overlay.mount(container, settings.fontSize, trackLang);
+      overlay.setStatus(ja.loadingCaptions);
+      platform.hideNativeSubtitles(true);
+
+      const result = await platform.loadCaptions(
+        nextVideoId,
+        settings.sourceLang,
+        settings.targetLang,
+      );
+      if (token !== session) return;
+      if (!result.ok) {
+        overlay.setStatus(result.message);
+        platform.hideNativeSubtitles(false);
+        return;
+      }
+
+      cues = result.cues;
+      trackLang = result.languageCode;
+      overlay.setSourceLang(trackLang);
+      overlay.setFontSize(settings.fontSize);
+      overlay.setStatus(null);
+      platform.hideNativeSubtitles(true);
+      lastTimeMs = nextVideo.currentTime * 1000;
+      paint();
+      void translateCues(
+        cues,
+        translations,
+        trackLang,
+        settings.targetLang,
+        lastTimeMs,
+        () => token === session,
+        paint,
+      );
+
+      stopClock = bindPlayback(nextVideo, (timeMs) => {
+        if (token !== session) return;
+        lastTimeMs = timeMs;
+        paint();
+      });
+    })();
+  }, 160);
+
+  platform.watchNavigation(() => {
+    overlay.unmount();
+    platform.hideNativeSubtitles(false);
+    boot();
+  });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes.settings) boot();
+  });
+  boot();
+}
+
+async function translateCues(
+  cues: readonly Cue[],
+  translations: Map<string, string>,
+  sourceLang: string,
+  targetLang: string,
+  timeMs: number,
+  alive: () => boolean,
+  paint: () => void,
+): Promise<void> {
+  const start = Math.max(
+    0,
+    cues.findIndex((cue) => cue.startMs <= timeMs && timeMs < cue.endMs),
+  );
+  const ordered = [...cues.slice(start), ...cues.slice(0, start)];
+  for (let index = 0; index < ordered.length; index += CHUNK_SIZE) {
+    if (!alive()) return;
+    const slice = ordered.slice(index, index + CHUNK_SIZE);
+    try {
+      const response = await requestTranslations({
+        texts: slice.map((cue) => cue.text),
+        sourceLang,
+        targetLang,
+        mode: 'sentence',
+      });
+      if (!alive()) return;
+      slice.forEach((cue, cueIndex) => {
+        const error = response.errors[cueIndex];
+        const text = response.translations[cueIndex];
+        translations.set(cue.id, error || !text ? ja.translateFailed : text);
+      });
+    } catch {
+      if (!alive()) return;
+      for (const cue of slice) translations.set(cue.id, ja.translateFailed);
+    }
+    paint();
+  }
+}
+
+function debounce(fn: () => void, ms: number): () => void {
+  let timer = 0;
+  return () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(fn, ms);
+  };
+}
+
+function waitFor<T>(
+  read: () => T | null,
+  timeoutMs: number,
+): Promise<T | null> {
+  const existing = read();
+  if (existing) return Promise.resolve(existing);
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value: T | null) => {
+      if (settled) return;
+      settled = true;
+      observer.disconnect();
+      window.clearTimeout(timer);
+      resolve(value);
+    };
+    const observer = new MutationObserver(() => {
+      const value = read();
+      if (value) finish(value);
+    });
+    const timer = window.setTimeout(() => finish(read()), timeoutMs);
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+    });
+  });
+}

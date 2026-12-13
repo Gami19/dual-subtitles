@@ -1,0 +1,59 @@
+import { isRecord } from './guard';
+import type { TranslateMode } from './types';
+
+export const TRANSLATE_MESSAGE = 'dualsubs:translate' as const;
+
+export interface TranslateRequestMessage {
+  type: typeof TRANSLATE_MESSAGE;
+  texts: string[];
+  sourceLang: string;
+  targetLang: string;
+  mode: TranslateMode;
+  contexts?: string[];
+}
+
+export interface TranslateResponse {
+  translations: string[];
+  errors: Array<string | null>;
+}
+
+export function isTranslateRequest(
+  value: unknown,
+): value is TranslateRequestMessage {
+  if (!isRecord(value)) return false;
+  if (value.type !== TRANSLATE_MESSAGE) return false;
+  if (
+    !Array.isArray(value.texts) ||
+    !value.texts.every((item) => typeof item === 'string')
+  )
+    return false;
+  if (
+    typeof value.sourceLang !== 'string' ||
+    typeof value.targetLang !== 'string'
+  )
+    return false;
+  if (value.mode !== 'sentence' && value.mode !== 'word') return false;
+  if (
+    value.contexts != null &&
+    (!Array.isArray(value.contexts) ||
+      !value.contexts.every((item) => typeof item === 'string'))
+  ) {
+    return false;
+  }
+  return true;
+}
+
+export function isTranslateResponse(
+  value: unknown,
+): value is TranslateResponse {
+  if (
+    !isRecord(value) ||
+    !Array.isArray(value.translations) ||
+    !Array.isArray(value.errors)
+  )
+    return false;
+  return (
+    value.translations.every((item) => typeof item === 'string') &&
+    value.errors.every((item) => item == null || typeof item === 'string')
+  );
+}

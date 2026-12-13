@@ -1,3 +1,100 @@
-# New repo
+# 双字幕
 
-This repo was created by a Cursor cloud agent.
+YouTube の既存字幕（手動・自動生成）を原文と翻訳の二段で再生位置に合わせて表示する、Manifest V3 の Chrome 拡張です。Trancy の YouTube 向け機能を学習用に絞った MVP で、画面の文言は日本語です。専用のバックエンドはありません。
+
+## できること
+
+- `youtube.com/watch` で、選んだ言語の字幕を取得し、原文と翻訳をプレイヤー上に重ねて表示します。表示中は YouTube 標準の字幕を隠します。動画をまたぐ SPA 遷移にも追従します。
+- 原文の単語をクリックすると再生を止めて、その語の意味と文の訳をポップアップに出します。
+- ポップアップから単語を文・動画 URL・タイムスタンプ付きで保存できます。ポップアップと設定ページで一覧し、削除したりその時刻から再生したりできます。
+- 字幕言語、翻訳先（初期値は日本語）、表示のオンオフ、文字サイズ、翻訳エンジンを設定できます。初期エンジンは API キー不要の Google 翻訳エンドポイントです。DeepL と OpenAI は、利用者が入力したキーを `chrome.storage.local` に保存して使います。同じ文の翻訳はキャッシュします。
+
+## 必要環境
+
+- Node.js 20 以上
+- Chrome 111 以上（コンテンツスクリプトの MAIN world を使います）
+
+## ビルド
+
+```bash
+npm install
+npm run build
+```
+
+`npm run build` が型チェックとバンドルを行い、読み込み用のファイルを `dist/` に出力します。開発中は `npm run dev` で監視ビルドできます。
+
+確認用のコマンド:
+
+```bash
+npm test
+npm run lint
+```
+
+## Chrome に読み込む
+
+1. `npm run build` を実行する。
+2. Chrome で `chrome://extensions` を開く。
+3. 右上の「デベロッパー モード」をオンにする。
+4. 「パッケージ化されていない拡張機能を読み込む」から、このリポジトリの `dist` フォルダを選ぶ。
+5. すでに開いている YouTube のタブは再読み込みする。
+
+字幕のある `https://www.youtube.com/watch?v=...` を開くと、プレイヤー下部に二段字幕が出ます。出ないときは、その動画に指定言語の字幕があるか、拡張機能のポップアップで「字幕を表示」がオンかを確認してください。
+
+## 使い方
+
+- 原文の単語をクリックすると動画が止まり、意味と文の訳が出ます。「単語帳に保存」で保存し、「再生」で再開します。
+- ツールバーのアイコンから、表示のオンオフと保存した単語を確認できます。「この位置から再生」でその時刻の YouTube を開きます。
+- 設定ページで言語・文字サイズ・エンジンを変えて「設定を保存」を押します。DeepL の無料枠キーは末尾が `:fx` で、その場合は `api-free.deepl.com` を使います。
+
+翻訳するテキストは、選んだサービス（Google 翻訳、DeepL、OpenAI）へ送信されます。この拡張機能自身のサーバーは介在しません。API キーは拡張機能のローカルストレージにだけあり、ページのスクリプトへは渡しません。
+
+## アーキテクチャ
+
+プラットフォームに依存する部分と、字幕・翻訳・単語帳の中核を分けています。Netflix 対応やページ翻訳、文法解説は、下の境界面に実装を足す想定です。
+
+```mermaid
+flowchart LR
+  subgraph page [youtube.com]
+    Main["MAIN world<br/>字幕トラックの取得"]
+    Isolated["ISOLATED content<br/>オーバーレイと同期"]
+  end
+  SW["Service Worker<br/>翻訳とキャッシュ"]
+  Store[("chrome.storage.local")]
+  Main -->|"postMessage で字幕"| Isolated
+  Isolated -->|"runtime.sendMessage"| SW
+  SW --> Google["Google 翻訳"]
+  SW --> DeepL
+  SW --> OpenAI
+  SW --> Store
+  Popup["ポップアップ"] --> Store
+  Options["設定ページ"] --> Store
+```
+
+| 場所                                        | 役割                                                                          |
+| ------------------------------------------- | ----------------------------------------------------------------------------- |
+| `src/core/captions`                         | json3 / timedtext XML / srv3 の解析、再生時刻との同期、トラック選択、単語分割 |
+| `src/core/translate`                        | キャッシュとバッチ翻訳。エンジンの違いをここで吸収する                        |
+| `src/core/settings.ts`, `src/core/words.ts` | 設定の正規化と単語レコード                                                    |
+| `src/background`                            | 翻訳 API を呼ぶサービスワーカー。API キーはここだけで読む                     |
+| `src/platforms`                             | `Platform` インターフェース。現在の実装は `youtube/`                          |
+| `src/platforms/youtube/main-world.iife.ts`  | ページのプレイヤー応答から字幕 URL を取り、timedtext を取得する               |
+| `src/content`                               | オーバーレイ、単語ポップアップ、再生時刻への追従                              |
+| `src/ui`                                    | ポップアップと設定ページ。単語一覧は共有                                      |
+| `src/i18n/ja.ts`                            | 画面文言                                                                      |
+
+YouTube は SPA なので、コンテンツスクリプトは `https://www.youtube.com/*` に入れ、`/watch` のときだけ字幕を出します。遷移は `yt-navigate-start` / `yt-navigate-finish` と URL の変化で検知し、動画が変わるたびにオーバーレイを作り直します。
+
+字幕の同期は、開始時刻以上かつ終了時刻未満のキューを二分探索で探します。重なっている場合は開始が遅い方を優先します。YouTube の json3 では、`aAppend` のイベントを直前の行へ連結し、本文のないイベントでその行を閉じます。
+
+翻訳は 24 行ずつ送り、再生位置に近い行から埋めます。キャッシュキーはエンジン、言語、文または単語と文脈です。失敗した結果はキャッシュしません。
+
+## テスト
+
+`npm test` は Vitest で、字幕パーサ、再生同期、トラック選択、単語分割、設定の正規化、翻訳キャッシュ、Google 翻訳応答の解釈、プレイヤー応答からのトラック抽出を検証します。ブラウザ上の YouTube 再生そのものは自動テストに含めていません。
+
+## 今後足せるもの
+
+- `src/platforms/` に Netflix などの `Platform` 実装を追加し、マニフェストの `content_scripts.matches` を広げる。
+- `src/background/providers/` に翻訳エンジンを追加する。
+- ウェブページ翻訳は、別のコンテンツスクリプトから同じ翻訳バッチを呼ぶ。
+- 文法解説は、単語ポップアップから OpenAI へ追加のリクエストを出す。

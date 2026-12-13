@@ -1,0 +1,25 @@
+{
+  "name": "dualsubs",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "YouTubeで二か国語字幕と単語調べができる学習用Chrome拡張",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "biome check ."
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.3.7",
+    "@crxjs/vite-plugin": "^3.0.0",
+    "@types/chrome": "^0.1.24",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.1",
+    "vitest": "^3.2.4"
+  }
+}
