@@ -2,6 +2,7 @@ import { sleep } from '../../core/async';
 import { ja } from '../../i18n/ja';
 import type { Platform } from '../types';
 import { requestYouTubeCaptions } from './bridge';
+import { dualsubsLog } from './log';
 import { getYouTubeVideoId, isYouTubeHost } from './url';
 
 const PAGE_STYLE_ID = 'dualsubs-page-style';
@@ -75,18 +76,18 @@ export const youtubePlatform: Platform = {
   },
 };
 
+const NOT_READY_DEADLINE_MS = 25000;
+
 async function loadWithRetry(
   videoId: string,
   sourceLang: string,
   targetLang: string,
 ) {
+  const deadline = Date.now() + NOT_READY_DEADLINE_MS;
   let last = await requestYouTubeCaptions(videoId, sourceLang, targetLang);
-  for (
-    let attempt = 1;
-    attempt < 8 && !last.ok && last.reason === 'not-ready';
-    attempt += 1
-  ) {
-    await sleep(400);
+  dualsubsLog('load attempt', describe(last));
+  while (!last.ok && last.reason === 'not-ready' && Date.now() < deadline) {
+    await sleep(500);
     if (getYouTubeVideoId(new URL(location.href)) !== videoId) {
       return {
         ok: false as const,
@@ -95,11 +96,27 @@ async function loadWithRetry(
       };
     }
     last = await requestYouTubeCaptions(videoId, sourceLang, targetLang);
+    dualsubsLog('load attempt', describe(last));
   }
   if (!last.ok && last.reason === 'fetch-failed') {
-    await sleep(500);
-    const retry = await requestYouTubeCaptions(videoId, sourceLang, targetLang);
-    if (retry.ok) return retry;
+    await sleep(700);
+    if (getYouTubeVideoId(new URL(location.href)) === videoId) {
+      const retry = await requestYouTubeCaptions(
+        videoId,
+        sourceLang,
+        targetLang,
+      );
+      dualsubsLog('load retry', describe(retry));
+      if (retry.ok) return retry;
+      return retry;
+    }
   }
   return last;
+}
+
+function describe(
+  result: Awaited<ReturnType<typeof requestYouTubeCaptions>>,
+): string {
+  if (result.ok) return `ok ${result.languageCode} ${result.cues.length} cues`;
+  return `${result.reason}: ${result.message}`;
 }

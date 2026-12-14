@@ -4,6 +4,7 @@ import type { Cue } from '../core/types';
 import { createSavedWord } from '../core/words';
 import { ja } from '../i18n/ja';
 import type { Platform } from '../platforms/types';
+import { dualsubsLog } from '../platforms/youtube/log';
 import { canonicalWatchUrl } from '../platforms/youtube/url';
 import { loadSettings } from '../storage/settings-store';
 import { addWord } from '../storage/words-store';
@@ -118,10 +119,16 @@ export function startPlatform(platform: Platform): void {
       );
       if (token !== session) return;
       if (!result.ok) {
+        dualsubsLog('captions unavailable', result.reason, result.message);
         overlay.setStatus(result.message);
         platform.hideNativeSubtitles(false);
         return;
       }
+      dualsubsLog(
+        'captions ready',
+        result.languageCode,
+        `${result.cues.length} cues`,
+      );
 
       cues = result.cues;
       trackLang = result.languageCode;

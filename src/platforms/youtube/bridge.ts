@@ -3,9 +3,10 @@ import { createId } from '../../core/id';
 import type { Cue } from '../../core/types';
 import { ja } from '../../i18n/ja';
 import type { CaptionLoadResult } from '../types';
+import { dualsubsWarn } from './log';
 import { BRIDGE_SOURCE } from './protocol';
 
-const TIMEOUT_MS = 8000;
+const TIMEOUT_MS = 16000;
 
 export function requestYouTubeCaptions(
   videoId: string,
@@ -16,6 +17,10 @@ export function requestYouTubeCaptions(
   return new Promise((resolve) => {
     const timer = window.setTimeout(() => {
       window.removeEventListener('message', onMessage);
+      dualsubsWarn(
+        'timed out waiting for the page script to return captions',
+        videoId,
+      );
       resolve({ ok: false, reason: 'not-ready', message: ja.captionsNotReady });
     }, TIMEOUT_MS);
 

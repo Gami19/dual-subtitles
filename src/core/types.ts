@@ -11,6 +11,8 @@ export interface CaptionTrack {
   languageCode: string;
   /** "asr" marks auto-generated tracks. Manual tracks omit this. */
   kind?: string;
+  /** YouTube track id, for example ".en" or "a.en" for auto-generated English. */
+  vssId?: string;
   name?: string;
 }
 

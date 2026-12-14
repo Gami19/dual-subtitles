@@ -42,6 +42,11 @@ export const ja = {
   noCaptions: 'この動画には字幕がありません',
   noTrack: '選択した言語の字幕が見つかりません',
   captionsFailed: '字幕を取得できませんでした',
+  captionsEmpty:
+    '字幕の応答が空でした。ページのコンソールで [dualsubs] を確認してください',
+  captionsUnparsed:
+    '字幕データを解釈できませんでした。ページのコンソールで [dualsubs] を確認してください',
+  adPlaying: '広告のあとで字幕を読み込みます',
   captionsNotReady: '字幕の準備ができていません',
   translating: '翻訳中…',
   translateFailed: '翻訳に失敗しました',

@@ -38,7 +38,7 @@ npm run lint
 4. 「パッケージ化されていない拡張機能を読み込む」から、このリポジトリの `dist` フォルダを選ぶ。
 5. すでに開いている YouTube のタブは再読み込みする。
 
-字幕のある `https://www.youtube.com/watch?v=...` を開くと、プレイヤー下部に二段字幕が出ます。出ないときは、その動画に指定言語の字幕があるか、拡張機能のポップアップで「字幕を表示」がオンかを確認してください。
+字幕のある `https://www.youtube.com/watch?v=...` を開くと、プレイヤー下部に二段字幕が出ます。出ないときは、その動画に指定言語の字幕があるか、拡張機能のポップアップで「字幕を表示」がオンかを確認してください。失敗するとオーバーレイに理由が出ます。詳しくはそのタブの開発者ツールのコンソールで `[dualsubs]` を検索してください。
 
 ## 使い方
 
@@ -70,19 +70,19 @@ flowchart LR
   Options["設定ページ"] --> Store
 ```
 
-| 場所                                        | 役割                                                                          |
-| ------------------------------------------- | ----------------------------------------------------------------------------- |
-| `src/core/captions`                         | json3 / timedtext XML / srv3 の解析、再生時刻との同期、トラック選択、単語分割 |
-| `src/core/translate`                        | キャッシュとバッチ翻訳。エンジンの違いをここで吸収する                        |
-| `src/core/settings.ts`, `src/core/words.ts` | 設定の正規化と単語レコード                                                    |
-| `src/background`                            | 翻訳 API を呼ぶサービスワーカー。API キーはここだけで読む                     |
-| `src/platforms`                             | `Platform` インターフェース。現在の実装は `youtube/`                          |
-| `src/platforms/youtube/main-world.iife.ts`  | ページのプレイヤー応答から字幕 URL を取り、timedtext を取得する               |
-| `src/content`                               | オーバーレイ、単語ポップアップ、再生時刻への追従                              |
-| `src/ui`                                    | ポップアップと設定ページ。単語一覧は共有                                      |
-| `src/i18n/ja.ts`                            | 画面文言                                                                      |
+| 場所                                        | 役割                                                                              |
+| ------------------------------------------- | --------------------------------------------------------------------------------- |
+| `src/core/captions`                         | json3 / timedtext XML / srv3 の解析、再生時刻との同期、トラック選択、単語分割     |
+| `src/core/translate`                        | キャッシュとバッチ翻訳。エンジンの違いをここで吸収する                            |
+| `src/core/settings.ts`, `src/core/words.ts` | 設定の正規化と単語レコード                                                        |
+| `src/background`                            | 翻訳 API を呼ぶサービスワーカー。API キーはここだけで読む                         |
+| `src/platforms`                             | `Platform` インターフェース。現在の実装は `youtube/`                              |
+| `src/platforms/youtube/main-world.iife.ts`  | プレイヤーの timedtext 応答を捕捉する。baseUrl 直取得は PO トークンが無く空になる |
+| `src/content`                               | オーバーレイ、単語ポップアップ、再生時刻への追従                                  |
+| `src/ui`                                    | ポップアップと設定ページ。単語一覧は共有                                          |
+| `src/i18n/ja.ts`                            | 画面文言                                                                          |
 
-YouTube は SPA なので、コンテンツスクリプトは `https://www.youtube.com/*` に入れ、`/watch` のときだけ字幕を出します。遷移は `yt-navigate-start` / `yt-navigate-finish` と URL の変化で検知し、動画が変わるたびにオーバーレイを作り直します。
+YouTube は SPA なので、コンテンツスクリプトは `https://www.youtube.com/*` に入れ、`/watch` のときだけ字幕を出します。遷移は `yt-navigate-start` / `yt-navigate-finish` と URL の変化で検知し、動画が変わるたびにオーバーレイを作り直します。字幕本文は `captionTracks` の URL をそのまま取りにいくと、プレイヤーが付ける PO トークンが無く HTTP 200 の空本文になります。MAIN world で `fetch` と `XMLHttpRequest` を観察し、プレイヤーにその字幕トラックを読ませて、プレイヤー自身の `/api/timedtext` 応答を使います。手動字幕が無い動画では自動生成（`asr`）を選びます。
 
 字幕の同期は、開始時刻以上かつ終了時刻未満のキューを二分探索で探します。重なっている場合は開始が遅い方を優先します。YouTube の json3 では、`aAppend` のイベントを直前の行へ連結し、本文のないイベントでその行を閉じます。
 

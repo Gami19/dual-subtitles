@@ -1,19 +1,41 @@
 import { parseTranscript } from '../../core/captions/parse';
 import { selectCaptionTrack } from '../../core/captions/select-track';
 import { isRecord } from '../../core/guard';
+import type { Cue } from '../../core/types';
 import { ja } from '../../i18n/ja';
 import type { CaptionLoadResult } from '../types';
+import { dualsubsLog, dualsubsWarn } from './log';
 import { parseCaptionTracks } from './player-response';
 import {
   BRIDGE_SOURCE,
   type BridgeRequest,
   type BridgeResponse,
 } from './protocol';
+import {
+  isYouTubeTimedTextUrl,
+  summarizeTimedText,
+  TimedTextCache,
+  type TimedTextHit,
+  toPlayerTrackOption,
+} from './timedtext';
 import { getYouTubeVideoId } from './url';
+
+const HOOK_KEY = '__dualsubsTimedText';
+const PLAYER_WAIT_MS = 9000;
+const DIRECT_FETCH_MS = 4000;
 
 interface YouTubePlayerElement extends HTMLElement {
   getPlayerResponse?: () => unknown;
+  loadModule?: (name: string) => void;
+  setOption?: (module: string, option: string, value: unknown) => void;
+  getOption?: (module: string, option: string) => unknown;
 }
+
+interface HookState {
+  cache: TimedTextCache;
+}
+
+installTimedTextHook();
 
 window.addEventListener('message', (event: MessageEvent) => {
   if (event.source !== window) return;
@@ -26,6 +48,7 @@ async function handleRequest(request: BridgeRequest): Promise<void> {
   try {
     respond(request.requestId, await loadFromPlayer(request));
   } catch (error) {
+    dualsubsWarn('caption load threw', error);
     const message = error instanceof Error ? error.message : ja.captionsFailed;
     respond(request.requestId, { ok: false, reason: 'fetch-failed', message });
   }
@@ -35,8 +58,18 @@ async function loadFromPlayer(
   request: BridgeRequest,
 ): Promise<CaptionLoadResult> {
   const currentId = getYouTubeVideoId(new URL(location.href));
+  dualsubsLog(
+    'caption request',
+    request.videoId,
+    `source=${request.sourceLang}`,
+    `page=${currentId ?? '-'}`,
+  );
   if (!currentId || currentId !== request.videoId) {
     return { ok: false, reason: 'not-ready', message: ja.captionsNotReady };
+  }
+  if (isAdPlaying()) {
+    dualsubsLog('ad is playing; captions are not the video track yet');
+    return { ok: false, reason: 'not-ready', message: ja.adPlaying };
   }
 
   const response = readPlayerResponse();
@@ -44,6 +77,14 @@ async function loadFromPlayer(
     return { ok: false, reason: 'not-ready', message: ja.captionsNotReady };
 
   const tracks = parseCaptionTracks(response);
+  dualsubsLog(
+    'tracks',
+    tracks
+      .map(
+        (track) => `${track.languageCode}${track.kind === 'asr' ? '/asr' : ''}`,
+      )
+      .join(', ') || '(none)',
+  );
   if (tracks.length === 0)
     return { ok: false, reason: 'no-captions', message: ja.noCaptions };
 
@@ -54,25 +95,140 @@ async function loadFromPlayer(
   );
   if (!track) return { ok: false, reason: 'no-track', message: ja.noTrack };
 
-  const cues = await fetchCues(track.baseUrl);
-  if (cues.length === 0)
-    return { ok: false, reason: 'fetch-failed', message: ja.captionsFailed };
-  return {
-    ok: true,
-    cues,
-    languageCode: track.languageCode,
-    trackKind: track.kind ?? null,
+  const cache = hookState().cache;
+  const cached = cuesFrom(
+    cache.find(request.videoId, track.languageCode, track.kind),
+  );
+  if (cached.length > 0) {
+    dualsubsLog(
+      'using caption body already captured from the player',
+      `${cached.length} cues`,
+    );
+    return success(cached, track.languageCode, track.kind);
+  }
+
+  const direct = await tryDirectFetch(track.baseUrl);
+  if (direct.length > 0) {
+    dualsubsLog(
+      'direct baseUrl fetch returned captions',
+      `${direct.length} cues`,
+    );
+    return success(direct, track.languageCode, track.kind);
+  }
+
+  const player = getPlayer();
+  if (!player?.setOption) {
+    dualsubsWarn(
+      'player has no setOption; cannot ask it to fetch a PO-token caption URL',
+    );
+    return { ok: false, reason: 'fetch-failed', message: ja.captionsEmpty };
+  }
+
+  const since = Date.now();
+  const previous = readCurrentTrack(player);
+  dualsubsLog('asking the player to load track', toPlayerTrackOption(track));
+  armPlayer(player, track);
+  const hit = await waitForCaptured(
+    cache,
+    request.videoId,
+    track.languageCode,
+    track.kind,
+    since,
+    PLAYER_WAIT_MS,
+  );
+  restoreTrack(player, previous);
+
+  const cues = cuesFrom(hit);
+  if (cues.length > 0) {
+    dualsubsLog('player timedtext captured', `${cues.length} cues`);
+    return success(cues, track.languageCode, track.kind);
+  }
+  if (hit) {
+    dualsubsWarn('player timedtext did not parse', hit.body.slice(0, 120));
+    return { ok: false, reason: 'fetch-failed', message: ja.captionsUnparsed };
+  }
+  dualsubsWarn(
+    'timedtext capture timed out',
+    request.videoId,
+    track.languageCode,
+  );
+  return { ok: false, reason: 'fetch-failed', message: ja.captionsEmpty };
+}
+
+function success(
+  cues: Cue[],
+  languageCode: string,
+  kind: string | undefined,
+): CaptionLoadResult {
+  return { ok: true, cues, languageCode, trackKind: kind ?? null };
+}
+
+function cuesFrom(hit: TimedTextHit | null): Cue[] {
+  if (!hit) return [];
+  return parseTranscript(hit.body);
+}
+
+async function tryDirectFetch(baseUrl: string): Promise<Cue[]> {
+  try {
+    const response = await fetch(baseUrl, {
+      credentials: 'include',
+      signal: AbortSignal.timeout(DIRECT_FETCH_MS),
+    });
+    const body = await response.text();
+    const cues = parseTranscript(body);
+    dualsubsLog(
+      'direct timedtext',
+      response.status,
+      summarizeTimedText(baseUrl, body),
+    );
+    return cues;
+  } catch (error) {
+    dualsubsWarn('direct timedtext failed', error);
+    return [];
+  }
+}
+
+function waitForCaptured(
+  cache: TimedTextCache,
+  videoId: string,
+  languageCode: string,
+  kind: string | undefined,
+  since: number,
+  timeoutMs: number,
+): Promise<TimedTextHit | null> {
+  const read = () => {
+    const hit = cache.find(videoId, languageCode, kind);
+    if (!hit || hit.capturedAt < since) return null;
+    return hit;
   };
+  const existing = read();
+  if (existing) return Promise.resolve(existing);
+  return new Promise((resolve) => {
+    const timer = window.setInterval(() => {
+      const hit = read();
+      if (hit) {
+        window.clearInterval(timer);
+        resolve(hit);
+        return;
+      }
+      if (Date.now() - since >= timeoutMs) {
+        window.clearInterval(timer);
+        resolve(null);
+      }
+    }, 200);
+  });
+}
+
+function getPlayer(): YouTubePlayerElement | null {
+  const player = document.getElementById('movie_player');
+  return player instanceof HTMLElement ? player : null;
 }
 
 function readPlayerResponse(): Record<string, unknown> | null {
-  const player = document.getElementById('movie_player');
-  if (player && 'getPlayerResponse' in player) {
-    const fn = (player as YouTubePlayerElement).getPlayerResponse;
-    if (typeof fn === 'function') {
-      const value: unknown = fn.call(player);
-      if (isRecord(value)) return value;
-    }
+  const player = getPlayer();
+  if (player && typeof player.getPlayerResponse === 'function') {
+    const value: unknown = player.getPlayerResponse();
+    if (isRecord(value)) return value;
   }
   const win = window as Window & { ytInitialPlayerResponse?: unknown };
   return isRecord(win.ytInitialPlayerResponse)
@@ -80,18 +236,145 @@ function readPlayerResponse(): Record<string, unknown> | null {
     : null;
 }
 
-async function fetchCues(baseUrl: string) {
-  const first = await fetch(baseUrl, { credentials: 'include' });
-  if (first.ok) {
-    const cues = parseTranscript(await first.text());
-    if (cues.length > 0) return cues;
+function readCurrentTrack(player: YouTubePlayerElement): unknown {
+  try {
+    return player.getOption?.('captions', 'track');
+  } catch (error) {
+    dualsubsWarn('getOption captions track failed', error);
+    return undefined;
   }
+}
 
-  const url = new URL(baseUrl, location.origin);
-  url.searchParams.set('fmt', 'json3');
-  const second = await fetch(url.toString(), { credentials: 'include' });
-  if (!second.ok) throw new Error(`${ja.captionsFailed} (${second.status})`);
-  return parseTranscript(await second.text());
+function armPlayer(
+  player: YouTubePlayerElement,
+  track: ReturnType<typeof parseCaptionTracks>[number],
+): void {
+  try {
+    player.loadModule?.('captions');
+  } catch (error) {
+    dualsubsWarn('loadModule captions failed', error);
+  }
+  const option = toPlayerTrackOption(track);
+  try {
+    player.setOption?.('captions', 'track', {});
+    player.setOption?.('captions', 'track', option);
+  } catch (error) {
+    dualsubsWarn('setOption captions track failed', error);
+  }
+}
+
+function restoreTrack(player: YouTubePlayerElement, previous: unknown): void {
+  try {
+    player.setOption?.('captions', 'track', previous ?? {});
+    dualsubsLog('restored previous caption track');
+  } catch (error) {
+    dualsubsWarn('could not restore caption track', error);
+  }
+}
+
+function isAdPlaying(): boolean {
+  return (
+    document.getElementById('movie_player')?.classList.contains('ad-showing') ??
+    false
+  );
+}
+
+function installTimedTextHook(): void {
+  const state = hookState();
+  const win = window as Window & {
+    [HOOK_KEY]?: HookState & { installed?: boolean };
+  };
+  if (win[HOOK_KEY]?.installed) return;
+  state.installed = true;
+
+  const originalFetch = window.fetch.bind(window);
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const response = await originalFetch(input, init);
+    const url = response.url || requestUrl(input);
+    if (isYouTubeTimedTextUrl(url)) {
+      void response
+        .clone()
+        .text()
+        .then((body) => noteCapture(state.cache, url, body, 'fetch'))
+        .catch((error: unknown) =>
+          dualsubsWarn('could not read fetch timedtext', error),
+        );
+    }
+    return response;
+  };
+
+  const originalOpen = XMLHttpRequest.prototype.open;
+  const originalSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function open(
+    method: string,
+    url: string | URL,
+    async?: boolean,
+    username?: string | null,
+    password?: string | null,
+  ) {
+    (this as XMLHttpRequest & { __dualsubsUrl?: string }).__dualsubsUrl =
+      String(url);
+    return originalOpen.call(
+      this,
+      method,
+      url,
+      async ?? true,
+      username,
+      password,
+    );
+  };
+  XMLHttpRequest.prototype.send = function send(
+    body?: Document | XMLHttpRequestBodyInit | null,
+  ) {
+    this.addEventListener('load', () => {
+      const tagged = this as XMLHttpRequest & { __dualsubsUrl?: string };
+      const url = this.responseURL || tagged.__dualsubsUrl || '';
+      if (!isYouTubeTimedTextUrl(url)) return;
+      noteCapture(state.cache, url, xhrBody(this), 'xhr');
+    });
+    return originalSend.call(this, body);
+  };
+
+  dualsubsLog('timedtext hook installed');
+}
+
+function hookState(): HookState & { installed?: boolean } {
+  const win = window as Window & {
+    [HOOK_KEY]?: HookState & { installed?: boolean };
+  };
+  if (!win[HOOK_KEY]) win[HOOK_KEY] = { cache: new TimedTextCache() };
+  return win[HOOK_KEY];
+}
+
+function noteCapture(
+  cache: TimedTextCache,
+  url: string,
+  body: string,
+  via: 'fetch' | 'xhr',
+): void {
+  const summary = summarizeTimedText(url, body);
+  if (!body.trim()) {
+    dualsubsLog(`captured empty ${via}`, summary);
+    return;
+  }
+  cache.add(url, body);
+  dualsubsLog(`captured ${via}`, summary, body.trim().slice(0, 80));
+}
+
+function requestUrl(input: RequestInfo | URL): string {
+  if (typeof input === 'string') return input;
+  if (input instanceof URL) return input.toString();
+  return input.url;
+}
+
+function xhrBody(xhr: XMLHttpRequest): string {
+  try {
+    if (typeof xhr.responseText === 'string' && xhr.responseText.length > 0)
+      return xhr.responseText;
+  } catch {
+    // responseType is not text or the empty string.
+  }
+  return typeof xhr.response === 'string' ? xhr.response : '';
 }
 
 function respond(requestId: string, result: CaptionLoadResult): void {
@@ -101,6 +384,13 @@ function respond(requestId: string, result: CaptionLoadResult): void {
     requestId,
     result,
   };
+  if (result.ok)
+    dualsubsLog(
+      'caption response',
+      result.languageCode,
+      `${result.cues.length} cues`,
+    );
+  else dualsubsWarn('caption response', result.reason, result.message);
   window.postMessage(message, '*');
 }
 

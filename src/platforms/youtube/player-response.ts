@@ -4,11 +4,9 @@ import type { CaptionTrack } from '../../core/types';
 /** Read captionTracks out of a YouTube player response object. */
 export function parseCaptionTracks(response: unknown): CaptionTrack[] {
   if (!isRecord(response) || !isRecord(response.captions)) return [];
-  const renderer = response.captions.playerCaptionsTracklistRenderer;
-  if (!isRecord(renderer) || !Array.isArray(renderer.captionTracks)) return [];
-
+  const list = readTrackList(response.captions);
   const tracks: CaptionTrack[] = [];
-  for (const item of renderer.captionTracks) {
+  for (const item of list) {
     if (!isRecord(item)) continue;
     if (
       typeof item.baseUrl !== 'string' ||
@@ -20,11 +18,21 @@ export function parseCaptionTracks(response: unknown): CaptionTrack[] {
       languageCode: item.languageCode,
     };
     if (typeof item.kind === 'string') track.kind = item.kind;
+    if (typeof item.vssId === 'string' && item.vssId.trim())
+      track.vssId = item.vssId;
     const name = trackName(item.name);
     if (name) track.name = name;
     tracks.push(track);
   }
   return tracks;
+}
+
+function readTrackList(captions: Record<string, unknown>): unknown[] {
+  const renderer = captions.playerCaptionsTracklistRenderer;
+  if (isRecord(renderer) && Array.isArray(renderer.captionTracks))
+    return renderer.captionTracks;
+  if (Array.isArray(captions.captionTracks)) return captions.captionTracks;
+  return [];
 }
 
 function trackName(name: unknown): string | undefined {

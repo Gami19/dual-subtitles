@@ -62,6 +62,7 @@ describe('parseCaptionTracks', () => {
             {
               baseUrl: 'https://www.youtube.com/api/timedtext?v=1&lang=en',
               languageCode: 'en',
+              vssId: '.en',
               name: { simpleText: '英語' },
             },
             {
@@ -79,6 +80,7 @@ describe('parseCaptionTracks', () => {
       {
         baseUrl: 'https://www.youtube.com/api/timedtext?v=1&lang=en',
         languageCode: 'en',
+        vssId: '.en',
         name: '英語',
       },
       {
