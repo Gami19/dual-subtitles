@@ -2,6 +2,8 @@ import type { Cue } from '../types';
 
 export interface Json3Segment {
   utf8?: string;
+  /** Offset from the event start. YouTube auto-captions use this for each word. */
+  tOffsetMs?: number;
 }
 
 export interface Json3Event {

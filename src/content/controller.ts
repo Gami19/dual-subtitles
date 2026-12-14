@@ -4,12 +4,13 @@ import type { Cue } from '../core/types';
 import { createSavedWord } from '../core/words';
 import { ja } from '../i18n/ja';
 import type { Platform } from '../platforms/types';
-import { dualsubsLog } from '../platforms/youtube/log';
+import { dualsubsLog, dualsubsWarn } from '../platforms/youtube/log';
 import { canonicalWatchUrl } from '../platforms/youtube/url';
 import { loadSettings } from '../storage/settings-store';
 import { addWord } from '../storage/words-store';
 import { SubtitleOverlay } from './overlay';
 import { bindPlayback } from './playback';
+import { punctuateAsrWords } from './punctuate-client';
 import { requestTranslations } from './translate-client';
 
 const CHUNK_SIZE = 24;
@@ -131,6 +132,21 @@ export function startPlatform(platform: Platform): void {
       );
 
       cues = result.cues;
+      if (
+        result.trackKind === 'asr' &&
+        settings.punctuateAsr &&
+        result.timedWords &&
+        result.timedWords.length > 0
+      ) {
+        const refined = await punctuateAsrWords(result.timedWords);
+        if (token !== session) return;
+        if (refined) {
+          cues = refined;
+          dualsubsLog('asr punctuation applied', `${cues.length} cues`);
+        } else {
+          dualsubsWarn('asr punctuation fell back to pause segmentation');
+        }
+      }
       trackLang = result.languageCode;
       overlay.setSourceLang(trackLang);
       overlay.setFontSize(settings.fontSize);

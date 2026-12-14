@@ -1,6 +1,6 @@
 import { isRecord } from '../../core/guard';
 import { createId } from '../../core/id';
-import type { Cue } from '../../core/types';
+import type { Cue, TimedWord } from '../../core/types';
 import { ja } from '../../i18n/ja';
 import type { CaptionLoadResult } from '../types';
 import { dualsubsWarn } from './log';
@@ -62,11 +62,13 @@ function sanitizeResult(value: unknown): CaptionLoadResult {
     if (cues.length === 0 || typeof value.languageCode !== 'string') {
       return { ok: false, reason: 'fetch-failed', message: ja.captionsFailed };
     }
+    const timedWords = sanitizeTimedWords(value.timedWords);
     return {
       ok: true,
       cues,
       languageCode: value.languageCode,
       trackKind: typeof value.trackKind === 'string' ? value.trackKind : null,
+      ...(timedWords.length > 0 ? { timedWords } : {}),
     };
   }
   const reason = value.reason;
@@ -81,6 +83,25 @@ function sanitizeResult(value: unknown): CaptionLoadResult {
     return { ok: false, reason, message };
   }
   return { ok: false, reason: 'fetch-failed', message: ja.captionsFailed };
+}
+
+function sanitizeTimedWords(value: unknown): TimedWord[] {
+  if (!Array.isArray(value)) return [];
+  const words: TimedWord[] = [];
+  for (const item of value.slice(0, 8000)) {
+    if (!isRecord(item)) continue;
+    if (typeof item.text !== 'string' || !item.text.trim()) continue;
+    if (typeof item.startMs !== 'number' || typeof item.endMs !== 'number')
+      continue;
+    if (!Number.isFinite(item.startMs) || !Number.isFinite(item.endMs))
+      continue;
+    words.push({
+      text: item.text,
+      startMs: item.startMs,
+      endMs: Math.max(item.startMs, item.endMs),
+    });
+  }
+  return words;
 }
 
 function sanitizeCues(value: unknown): Cue[] {

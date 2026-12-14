@@ -2,6 +2,7 @@ import { isRecord } from './guard';
 import type { TranslateMode } from './types';
 
 export const TRANSLATE_MESSAGE = 'dualsubs:translate' as const;
+export const PUNCTUATE_MESSAGE = 'dualsubs:punctuate' as const;
 
 export interface TranslateRequestMessage {
   type: typeof TRANSLATE_MESSAGE;
@@ -41,6 +42,22 @@ export function isTranslateRequest(
     return false;
   }
   return true;
+}
+
+export interface PunctuateRequestMessage {
+  type: typeof PUNCTUATE_MESSAGE;
+  texts: string[];
+}
+
+export function isPunctuateRequest(
+  value: unknown,
+): value is PunctuateRequestMessage {
+  if (!isRecord(value)) return false;
+  if (value.type !== PUNCTUATE_MESSAGE) return false;
+  return (
+    Array.isArray(value.texts) &&
+    value.texts.every((item) => typeof item === 'string')
+  );
 }
 
 export function isTranslateResponse(

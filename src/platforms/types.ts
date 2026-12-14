@@ -1,10 +1,17 @@
-import type { Cue } from '../core/types';
+import type { Cue, TimedWord } from '../core/types';
 
 export type CaptionFailureReason =
   'not-ready' | 'no-captions' | 'no-track' | 'fetch-failed';
 
 export type CaptionLoadResult =
-  | { ok: true; cues: Cue[]; languageCode: string; trackKind: string | null }
+  | {
+      ok: true;
+      cues: Cue[];
+      languageCode: string;
+      trackKind: string | null;
+      /** Present for auto-generated tracks so punctuation can be mapped back. */
+      timedWords?: TimedWord[];
+    }
   | { ok: false; reason: CaptionFailureReason; message: string };
 
 /**

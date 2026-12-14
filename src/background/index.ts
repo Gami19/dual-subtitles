@@ -1,4 +1,8 @@
-import { isTranslateRequest, type TranslateResponse } from '../core/messages';
+import {
+  isPunctuateRequest,
+  isTranslateRequest,
+  type TranslateResponse,
+} from '../core/messages';
 import { translateBatch } from '../core/translate/batch';
 import { engineCacheId, MemoryTranslationCache } from '../core/translate/cache';
 import type { Settings, TranslationRequest } from '../core/types';
@@ -6,13 +10,18 @@ import { loadCache, saveCache } from '../storage/cache-store';
 import { loadSettings } from '../storage/settings-store';
 import { translateWithDeepL } from './providers/deepl';
 import { translateWithGoogle } from './providers/google';
-import { translateWithOpenAI } from './providers/openai';
+import { punctuateWithOpenAI, translateWithOpenAI } from './providers/openai';
 
 const MAX_TEXTS = 80;
 
 chrome.runtime.onMessage.addListener(
   (message: unknown, sender, sendResponse) => {
-    if (sender.id !== chrome.runtime.id || !isTranslateRequest(message)) return;
+    if (sender.id !== chrome.runtime.id) return;
+    if (isPunctuateRequest(message)) {
+      void punctuateRequest(message.texts).then(sendResponse);
+      return true;
+    }
+    if (!isTranslateRequest(message)) return;
 
     void (async () => {
       if (message.texts.length > MAX_TEXTS) {
@@ -71,6 +80,47 @@ async function translateWithSettings(
   if (settings.engine === 'openai')
     return translateWithOpenAI(request, settings);
   return translateWithGoogle(request);
+}
+
+async function punctuateRequest(
+  texts: string[],
+): Promise<Array<{ text: string; error: string | null }>> {
+  if (texts.length > MAX_TEXTS) {
+    return texts.map(() => ({
+      text: '',
+      error: '一度に処理できる行数を超えています',
+    }));
+  }
+  try {
+    const settings = await loadSettings();
+    if (!settings.openaiApiKey.trim()) {
+      return texts.map(() => ({
+        text: '',
+        error: 'OpenAIのAPIキーが未設定です',
+      }));
+    }
+    const cache = MemoryTranslationCache.from(await loadCache());
+    const results = await translateBatch(
+      texts.map((text) => ({
+        text,
+        sourceLang: 'auto',
+        targetLang: 'auto',
+        mode: 'sentence' as const,
+      })),
+      {
+        engineId: `punctuate:${settings.openaiModel}`,
+        cache,
+        concurrency: 2,
+        translate: (request) => punctuateWithOpenAI(request.text, settings),
+      },
+    );
+    await saveCache(cache.toJSON());
+    return results;
+  } catch (error) {
+    const messageText =
+      error instanceof Error ? error.message : '句読点の補完に失敗しました';
+    return texts.map(() => ({ text: '', error: messageText }));
+  }
 }
 
 function failure(count: number, message: string): TranslateResponse {

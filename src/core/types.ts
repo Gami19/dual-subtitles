@@ -5,6 +5,13 @@ export interface Cue {
   text: string;
 }
 
+/** One recognized word with playback timing. Used to regroup auto-captions. */
+export interface TimedWord {
+  text: string;
+  startMs: number;
+  endMs: number;
+}
+
 /** A caption track advertised by a video player (YouTube timedtext, later Netflix, etc.). */
 export interface CaptionTrack {
   baseUrl: string;
@@ -30,6 +37,8 @@ export interface Settings {
   deeplApiKey: string;
   openaiApiKey: string;
   openaiModel: string;
+  /** Ask OpenAI to punctuate auto-captions. Off unless an OpenAI key is saved. */
+  punctuateAsr: boolean;
 }
 
 export interface PublicSettings {
@@ -38,6 +47,7 @@ export interface PublicSettings {
   targetLang: string;
   fontSize: number;
   engine: TranslationEngineId;
+  punctuateAsr: boolean;
 }
 
 export interface SavedWord {

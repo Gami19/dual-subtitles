@@ -60,6 +60,14 @@
             OpenAI モデル
             <input id="openai-model" type="text" autocomplete="off" spellcheck="false" />
           </label>
+          <label class="field inline">
+            <input id="punctuate-asr" type="checkbox" />
+            自動字幕を句読点で整える（OpenAI）
+          </label>
+          <p class="hint">
+            オフのときは無音の長さで文に区切ります。オンにすると OpenAI が句読点と文の切れ目を補い、各単語の時刻へ戻します。失敗したときは無音区切りのままです。OpenAI
+            の API キーが必要で、初期状態はオフです。
+          </p>
           <p class="hint">キーは chrome.storage.local に保存され、拡張機能のサービスワーカーからだけ読みます。</p>
           <p id="key-warning" class="warning"></p>
           <div class="actions">

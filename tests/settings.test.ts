@@ -28,6 +28,15 @@ describe('normalizeSettings', () => {
     expect(settings.engine).toBe('google');
     expect(settings.deeplApiKey).toBe('key');
     expect(settings.openaiModel).toBe('gpt-4o-mini');
+    expect(settings.punctuateAsr).toBe(false);
+  });
+
+  it('allows ASR punctuation only when an OpenAI key is saved', () => {
+    expect(normalizeSettings({ punctuateAsr: true }).punctuateAsr).toBe(false);
+    expect(
+      normalizeSettings({ punctuateAsr: true, openaiApiKey: 'sk-test' })
+        .punctuateAsr,
+    ).toBe(true);
   });
 
   it('keeps public settings free of API keys', () => {
@@ -42,6 +51,7 @@ describe('normalizeSettings', () => {
       targetLang: 'ja',
       fontSize: 20,
       engine: 'openai',
+      punctuateAsr: false,
     });
   });
 });

@@ -23,6 +23,34 @@ export async function translateWithOpenAI(
       ? `原語: ${languageName(request.sourceLang)}\n訳語の言語: ${languageName(request.targetLang)}\n単語: ${request.text}\n文: ${request.context ?? ''}`
       : `${languageName(request.sourceLang)}から${languageName(request.targetLang)}へ翻訳:\n${request.text}`;
 
+  return complete(settings, system, user, 400);
+}
+
+/** Restore punctuation without translating or changing the words. */
+export async function punctuateWithOpenAI(
+  text: string,
+  settings: Settings,
+): Promise<string> {
+  const system = [
+    'You restore punctuation to an automatic speech-recognition transcript.',
+    'Do not translate.',
+    'Do not add, remove, merge, or reorder words.',
+    'Keep every original word in order.',
+    'You may fix capitalization and insert punctuation.',
+    'Put each sentence on its own line.',
+    'Return only the punctuated transcript.',
+  ].join(' ');
+  return complete(settings, system, text, 900);
+}
+
+async function complete(
+  settings: Settings,
+  system: string,
+  user: string,
+  maxTokens: number,
+): Promise<string> {
+  const apiKey = settings.openaiApiKey.trim();
+  if (!apiKey) throw new Error('OpenAIのAPIキーが未設定です');
   const response = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: {
@@ -32,7 +60,7 @@ export async function translateWithOpenAI(
     body: JSON.stringify({
       model: settings.openaiModel || 'gpt-4o-mini',
       temperature: 0,
-      max_tokens: 400,
+      max_tokens: maxTokens,
       messages: [
         { role: 'system', content: system },
         { role: 'user', content: user },

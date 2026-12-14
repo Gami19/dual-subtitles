@@ -1,7 +1,8 @@
+import { prepareAsrCaptions } from '../../core/captions/asr';
 import { parseTranscript } from '../../core/captions/parse';
 import { selectCaptionTrack } from '../../core/captions/select-track';
 import { isRecord } from '../../core/guard';
-import type { Cue } from '../../core/types';
+import type { CaptionTrack } from '../../core/types';
 import { ja } from '../../i18n/ja';
 import type { CaptionLoadResult } from '../types';
 import { dualsubsLog, dualsubsWarn } from './log';
@@ -96,24 +97,16 @@ async function loadFromPlayer(
   if (!track) return { ok: false, reason: 'no-track', message: ja.noTrack };
 
   const cache = hookState().cache;
-  const cached = cuesFrom(
-    cache.find(request.videoId, track.languageCode, track.kind),
-  );
-  if (cached.length > 0) {
-    dualsubsLog(
-      'using caption body already captured from the player',
-      `${cached.length} cues`,
-    );
-    return success(cached, track.languageCode, track.kind);
+  const cached = cache.find(request.videoId, track.languageCode, track.kind);
+  if (cached && parseTranscript(cached.body).length > 0) {
+    dualsubsLog('using caption body already captured from the player');
+    return finishTrack(cached.body, track);
   }
 
   const direct = await tryDirectFetch(track.baseUrl);
-  if (direct.length > 0) {
-    dualsubsLog(
-      'direct baseUrl fetch returned captions',
-      `${direct.length} cues`,
-    );
-    return success(direct, track.languageCode, track.kind);
+  if (direct) {
+    dualsubsLog('direct baseUrl fetch returned captions');
+    return finishTrack(direct, track);
   }
 
   const player = getPlayer();
@@ -138,10 +131,9 @@ async function loadFromPlayer(
   );
   restoreTrack(player, previous);
 
-  const cues = cuesFrom(hit);
-  if (cues.length > 0) {
-    dualsubsLog('player timedtext captured', `${cues.length} cues`);
-    return success(cues, track.languageCode, track.kind);
+  if (hit && parseTranscript(hit.body).length > 0) {
+    dualsubsLog('player timedtext captured');
+    return finishTrack(hit.body, track);
   }
   if (hit) {
     dualsubsWarn('player timedtext did not parse', hit.body.slice(0, 120));
@@ -155,36 +147,51 @@ async function loadFromPlayer(
   return { ok: false, reason: 'fetch-failed', message: ja.captionsEmpty };
 }
 
-function success(
-  cues: Cue[],
-  languageCode: string,
-  kind: string | undefined,
-): CaptionLoadResult {
-  return { ok: true, cues, languageCode, trackKind: kind ?? null };
+function finishTrack(body: string, track: CaptionTrack): CaptionLoadResult {
+  if (track.kind === 'asr') {
+    const prepared = prepareAsrCaptions(body);
+    if (prepared.cues.length > 0) {
+      dualsubsLog(
+        'asr segmented',
+        `${prepared.cues.length} cues from ${prepared.words.length} words`,
+      );
+      return {
+        ok: true,
+        cues: prepared.cues,
+        languageCode: track.languageCode,
+        trackKind: 'asr',
+        timedWords: prepared.words,
+      };
+    }
+  }
+  const cues = parseTranscript(body);
+  if (cues.length === 0) {
+    return { ok: false, reason: 'fetch-failed', message: ja.captionsUnparsed };
+  }
+  return {
+    ok: true,
+    cues,
+    languageCode: track.languageCode,
+    trackKind: track.kind ?? null,
+  };
 }
 
-function cuesFrom(hit: TimedTextHit | null): Cue[] {
-  if (!hit) return [];
-  return parseTranscript(hit.body);
-}
-
-async function tryDirectFetch(baseUrl: string): Promise<Cue[]> {
+async function tryDirectFetch(baseUrl: string): Promise<string | null> {
   try {
     const response = await fetch(baseUrl, {
       credentials: 'include',
       signal: AbortSignal.timeout(DIRECT_FETCH_MS),
     });
     const body = await response.text();
-    const cues = parseTranscript(body);
     dualsubsLog(
       'direct timedtext',
       response.status,
       summarizeTimedText(baseUrl, body),
     );
-    return cues;
+    return parseTranscript(body).length > 0 ? body : null;
   } catch (error) {
     dualsubsWarn('direct timedtext failed', error);
-    return [];
+    return null;
   }
 }
 

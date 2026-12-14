@@ -82,7 +82,7 @@ flowchart LR
 | `src/ui`                                    | ポップアップと設定ページ。単語一覧は共有                                          |
 | `src/i18n/ja.ts`                            | 画面文言                                                                          |
 
-YouTube は SPA なので、コンテンツスクリプトは `https://www.youtube.com/*` に入れ、`/watch` のときだけ字幕を出します。遷移は `yt-navigate-start` / `yt-navigate-finish` と URL の変化で検知し、動画が変わるたびにオーバーレイを作り直します。字幕本文は `captionTracks` の URL をそのまま取りにいくと、プレイヤーが付ける PO トークンが無く HTTP 200 の空本文になります。MAIN world で `fetch` と `XMLHttpRequest` を観察し、プレイヤーにその字幕トラックを読ませて、プレイヤー自身の `/api/timedtext` 応答を使います。手動字幕が無い動画では自動生成（`asr`）を選びます。
+YouTube は SPA なので、コンテンツスクリプトは `https://www.youtube.com/*` に入れ、`/watch` のときだけ字幕を出します。遷移は `yt-navigate-start` / `yt-navigate-finish` と URL の変化で検知し、動画が変わるたびにオーバーレイを作り直します。字幕本文は `captionTracks` の URL をそのまま取りにいくと、プレイヤーが付ける PO トークンが無く HTTP 200 の空本文になります。MAIN world で `fetch` と `XMLHttpRequest` を観察し、プレイヤーにその字幕トラックを読ませて、プレイヤー自身の `/api/timedtext` 応答を使います。手動字幕が無い動画では自動生成（`asr`）を選びます。自動生成字幕は単語の時刻から無音で文にまとめ直します。手動字幕はそのままです。設定で OpenAI のキーがあるときだけ、句読点の補完をオンにできます。失敗したときは無音区切りに戻します。
 
 字幕の同期は、開始時刻以上かつ終了時刻未満のキューを二分探索で探します。重なっている場合は開始が遅い方を優先します。YouTube の json3 では、`aAppend` のイベントを直前の行へ連結し、本文のないイベントでその行を閉じます。
 

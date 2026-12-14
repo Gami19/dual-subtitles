@@ -12,6 +12,7 @@ export const DEFAULT_SETTINGS: Settings = {
   deeplApiKey: '',
   openaiApiKey: '',
   openaiModel: 'gpt-4o-mini',
+  punctuateAsr: false,
 };
 
 const ENGINES = new Set<TranslationEngineId>(['google', 'deepl', 'openai']);
@@ -31,6 +32,8 @@ export function normalizeSettings(input: unknown): Settings {
     DEFAULT_SETTINGS.targetLang,
     false,
   );
+  const openaiApiKey =
+    typeof raw.openaiApiKey === 'string' ? raw.openaiApiKey.trim() : '';
   return {
     enabled:
       typeof raw.enabled === 'boolean' ? raw.enabled : DEFAULT_SETTINGS.enabled,
@@ -47,12 +50,12 @@ export function normalizeSettings(input: unknown): Settings {
     engine,
     deeplApiKey:
       typeof raw.deeplApiKey === 'string' ? raw.deeplApiKey.trim() : '',
-    openaiApiKey:
-      typeof raw.openaiApiKey === 'string' ? raw.openaiApiKey.trim() : '',
+    openaiApiKey,
     openaiModel:
       typeof raw.openaiModel === 'string' && raw.openaiModel.trim()
         ? raw.openaiModel.trim()
         : DEFAULT_SETTINGS.openaiModel,
+    punctuateAsr: raw.punctuateAsr === true && openaiApiKey.length > 0,
   };
 }
 
@@ -63,6 +66,7 @@ export function toPublicSettings(settings: Settings): PublicSettings {
     targetLang: settings.targetLang,
     fontSize: settings.fontSize,
     engine: settings.engine,
+    punctuateAsr: settings.punctuateAsr,
   };
 }
 

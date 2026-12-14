@@ -16,6 +16,8 @@ const fontSizeValue =
 const deeplKey = document.querySelector<HTMLInputElement>('#deepl-key');
 const openaiKey = document.querySelector<HTMLInputElement>('#openai-key');
 const openaiModel = document.querySelector<HTMLInputElement>('#openai-model');
+const punctuateInput =
+  document.querySelector<HTMLInputElement>('#punctuate-asr');
 const engineHint = document.querySelector<HTMLElement>('#engine-hint');
 const keyWarning = document.querySelector<HTMLElement>('#key-warning');
 const saveStatus = document.querySelector<HTMLElement>('#save-status');
@@ -57,6 +59,14 @@ function updateEngineHint(): void {
     (engine === 'deepl' && !deeplKey?.value.trim()) ||
     (engine === 'openai' && !openaiKey?.value.trim());
   if (keyWarning) keyWarning.textContent = missing ? ja.missingKey : '';
+  updatePunctuateAvailability();
+}
+
+function updatePunctuateAvailability(): void {
+  const available = Boolean(openaiKey?.value.trim());
+  if (!punctuateInput) return;
+  punctuateInput.disabled = !available;
+  if (!available) punctuateInput.checked = false;
 }
 
 function applyForm(settings: Settings): void {
@@ -68,6 +78,7 @@ function applyForm(settings: Settings): void {
   if (deeplKey) deeplKey.value = settings.deeplApiKey;
   if (openaiKey) openaiKey.value = settings.openaiApiKey;
   if (openaiModel) openaiModel.value = settings.openaiModel;
+  if (punctuateInput) punctuateInput.checked = settings.punctuateAsr;
   const radio = document.querySelector<HTMLInputElement>(
     `input[name="engine"][value="${settings.engine}"]`,
   );
@@ -85,6 +96,7 @@ function readForm(): Settings {
     deeplApiKey: deeplKey?.value ?? '',
     openaiApiKey: openaiKey?.value ?? '',
     openaiModel: openaiModel?.value ?? '',
+    punctuateAsr: punctuateInput?.checked ?? false,
   });
 }
 
@@ -116,6 +128,7 @@ document
   });
 deeplKey?.addEventListener('input', updateEngineHint);
 openaiKey?.addEventListener('input', updateEngineHint);
+punctuateInput?.addEventListener('change', updatePunctuateAvailability);
 
 form?.addEventListener('submit', (event) => {
   event.preventDefault();

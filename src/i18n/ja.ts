@@ -30,6 +30,9 @@ export const ja = {
   openaiModel: 'OpenAI モデル',
   keyHint:
     'キーは chrome.storage.local に保存され、拡張機能のサービスワーカーからだけ読みます。',
+  punctuateAsr: '自動字幕を句読点で整える（OpenAI）',
+  punctuateAsrHint:
+    'オフのときは無音の長さで文に区切ります。オンにすると OpenAI が句読点と文の切れ目を補い、各単語の時刻へ戻します。失敗したときは無音区切りのままです。OpenAI の API キーが必要で、初期状態はオフです。',
   missingKey: 'このエンジンを使うにはAPIキーが必要です。',
   saveSettings: '設定を保存',
   savedSettings: '保存しました',
