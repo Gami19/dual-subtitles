@@ -104,6 +104,27 @@ YouTube は SPA なので、コンテンツスクリプトは `https://www.youtu
 
 `npm test` は Vitest で、字幕パーサ、再生同期、トラック選択、単語分割、設定の正規化、翻訳キャッシュ、Google 翻訳応答の解釈、プレイヤー応答からのトラック抽出を検証します。ブラウザ上の YouTube 再生そのものは自動テストに含めていません。
 
+## バージョン
+
+版は `package.json` の `version` だけを更新します。`manifest.config.ts` がビルド時にその値を Chrome のマニフェストへ写します。Chrome が受け取れる版は、ピリオドで区切った整数です（例: `0.2.0`）。読み込んだ版は設定ページのフッターに出ます。
+
+これ以降の方針:
+
+- 不具合修正はパッチを上げる（`npm run release:patch`）
+- 機能追加はマイナーを上げる（`npm run release:minor`）
+- `CHANGELOG.md` に変更を書く
+- コミットのあと、注釈付きタグ `v<version>` を打ち、`main` とタグを push する
+
+```bash
+npm run release:patch
+# CHANGELOG.md を更新してコミット
+git tag -a v0.2.1 -m "v0.2.1"
+git push origin main
+git push origin v0.2.1
+```
+
+`npm run release:patch` と `release:minor` は `npm version ... --no-git-tag-version` なので、コミットとタグは作りません。
+
 ## 今後足せるもの
 
 - `src/platforms/` に Netflix などの `Platform` 実装を追加し、マニフェストの `content_scripts.matches` を広げる。

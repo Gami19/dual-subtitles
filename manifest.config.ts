@@ -1,11 +1,12 @@
 import { defineManifest } from '@crxjs/vite-plugin';
+import pkg from './package.json' with { type: 'json' };
 
 export default defineManifest({
   manifest_version: 3,
   name: '双字幕',
   description:
     'YouTubeの字幕を原文と翻訳の二段で表示し、単語の意味をその場で保存できる学習用拡張機能',
-  version: '0.1.0',
+  version: pkg.version,
   minimum_chrome_version: '111',
   action: {
     default_popup: 'src/ui/popup/index.html',

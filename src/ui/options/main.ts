@@ -305,6 +305,11 @@ async function grantCompatibleOrigin(): Promise<void> {
     : '接続はまだ許可されていません';
 }
 
+const versionNode = document.querySelector<HTMLElement>('#extension-version');
+if (versionNode) {
+  versionNode.textContent = `バージョン ${chrome.runtime.getManifest().version}`;
+}
+
 void loadSettings().then((settings) => {
   applyForm(settings);
   void refreshChromeAiStatus();
