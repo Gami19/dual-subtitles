@@ -26,6 +26,8 @@ export function startPlatform(platform: Platform): void {
   let videoId = '';
   let video: HTMLVideoElement | null = null;
   let lastTimeMs = 0;
+  let loading = false;
+  let adWasPlaying = false;
 
   const overlay = new SubtitleOverlay({
     onPause: () => video?.pause(),
@@ -73,116 +75,182 @@ export function startPlatform(platform: Platform): void {
   const boot = debounce(() => {
     void (async () => {
       const token = ++session;
-      stopClock?.();
-      stopClock = null;
-      cues = [];
-      translations = new Map();
-      const url = new URL(location.href);
-      const nextVideoId = platform.matches(url)
-        ? platform.getVideoId(url)
-        : null;
-      if (!nextVideoId) {
-        overlay.unmount();
-        platform.hideNativeSubtitles(false);
-        video = null;
-        videoId = '';
-        return;
-      }
-
-      const settings = toPublicSettings(await loadSettings());
-      if (token !== session) return;
-      if (!settings.enabled) {
-        overlay.unmount();
-        platform.hideNativeSubtitles(false);
-        return;
-      }
-
-      const nextVideo = await waitFor(() => platform.getVideoElement(), 8000);
-      const container = platform.getContainer();
-      if (token !== session) return;
-      if (!nextVideo || !container) {
-        platform.hideNativeSubtitles(false);
-        return;
-      }
-
-      video = nextVideo;
-      videoId = nextVideoId;
-      targetLang = settings.targetLang;
-      trackLang = settings.sourceLang === 'auto' ? 'en' : settings.sourceLang;
-      overlay.unmount();
-      platform.hideNativeSubtitles(false);
-
-      const result = await platform.loadCaptions(
-        nextVideoId,
-        settings.sourceLang,
-        settings.targetLang,
-      );
-      if (token !== session) return;
-      if (!result.ok && result.reason === 'target-language') {
-        dualsubsLog('captions are in target language; hidden');
-        overlay.unmount();
-        platform.hideNativeSubtitles(false);
-        return;
-      }
-      overlay.mount(container, settings.fontSize, trackLang);
-      if (!result.ok) {
-        dualsubsLog('captions unavailable', result.reason, result.message);
-        overlay.setNotice(null);
-        overlay.setStatus(result.message);
-        platform.hideNativeSubtitles(false);
-        return;
-      }
-      dualsubsLog(
-        'captions ready',
-        result.languageCode,
-        `${result.cues.length} cues`,
-      );
-
-      cues = result.cues;
-      if (
-        result.trackKind === 'asr' &&
-        settings.punctuateAsr &&
-        result.timedWords &&
-        result.timedWords.length > 0
-      ) {
-        const refined = await punctuateAsrWords(result.timedWords);
-        if (token !== session) return;
-        if (refined) {
-          cues = refined;
-          dualsubsLog('asr punctuation applied', `${cues.length} cues`);
-        } else {
-          dualsubsLog('asr punctuation fell back to pause segmentation');
+      loading = true;
+      try {
+        stopClock?.();
+        stopClock = null;
+        cues = [];
+        translations = new Map();
+        const url = new URL(location.href);
+        const nextVideoId = platform.matches(url)
+          ? platform.getVideoId(url)
+          : null;
+        if (!nextVideoId) {
+          overlay.unmount();
+          platform.hideNativeSubtitles(false);
+          video = null;
+          videoId = '';
+          return;
         }
-      }
-      trackLang = result.languageCode;
-      overlay.setSourceLang(trackLang);
-      overlay.setFontSize(settings.fontSize);
-      overlay.setNotice(result.notice ?? null);
-      overlay.setStatus(null);
-      platform.hideNativeSubtitles(true);
-      lastTimeMs = nextVideo.currentTime * 1000;
-      paint();
-      void translateCues(
-        cues,
-        translations,
-        trackLang,
-        settings.targetLang,
-        lastTimeMs,
-        () => token === session,
-        paint,
-      );
 
-      stopClock = bindPlayback(nextVideo, (timeMs) => {
+        const settings = toPublicSettings(await loadSettings());
         if (token !== session) return;
-        lastTimeMs = timeMs;
+        if (!settings.enabled) {
+          overlay.unmount();
+          platform.hideNativeSubtitles(false);
+          return;
+        }
+
+        const nextVideo = await waitFor(() => platform.getVideoElement(), 8000);
+        const container = platform.getContainer();
+        if (token !== session) return;
+        if (!nextVideo || !container) {
+          platform.hideNativeSubtitles(false);
+          return;
+        }
+
+        video = nextVideo;
+        videoId = nextVideoId;
+        targetLang = settings.targetLang;
+        trackLang = settings.sourceLang === 'auto' ? 'en' : settings.sourceLang;
+        overlay.unmount();
+        platform.hideNativeSubtitles(false);
+
+        const result = await platform.loadCaptions(
+          nextVideoId,
+          settings.sourceLang,
+          settings.targetLang,
+        );
+        if (token !== session) return;
+        if (
+          !result.ok &&
+          (result.reason === 'target-language' ||
+            result.reason === 'audio-target')
+        ) {
+          if (result.reason === 'audio-target') {
+            dualsubsLog('audio is in target language; skipped');
+          } else {
+            dualsubsLog('captions are in target language; hidden');
+          }
+          overlay.unmount();
+          platform.hideNativeSubtitles(false);
+          return;
+        }
+        if (!result.ok) {
+          if (result.reason === 'not-ready' && platform.isAdPlaying()) {
+            overlay.unmount();
+            platform.hideNativeSubtitles(false);
+            return;
+          }
+          overlay.mount(container, settings.fontSize, trackLang);
+          dualsubsLog('captions unavailable', result.reason, result.message);
+          overlay.setNotice(null);
+          overlay.setStatus(result.message);
+          platform.hideNativeSubtitles(false);
+          return;
+        }
+        dualsubsLog(
+          'captions ready',
+          result.languageCode,
+          `${result.cues.length} cues`,
+        );
+
+        cues = result.cues;
+        if (
+          result.trackKind === 'asr' &&
+          settings.punctuateAsr &&
+          result.timedWords &&
+          result.timedWords.length > 0
+        ) {
+          const refined = await punctuateAsrWords(result.timedWords);
+          if (token !== session) return;
+          if (refined) {
+            cues = refined;
+            dualsubsLog('asr punctuation applied', `${cues.length} cues`);
+          } else {
+            dualsubsLog('asr punctuation fell back to pause segmentation');
+          }
+        }
+        if (token !== session || cues.length === 0) {
+          overlay.unmount();
+          platform.hideNativeSubtitles(false);
+          return;
+        }
+        trackLang = result.languageCode;
+        overlay.mount(container, settings.fontSize, trackLang);
+        overlay.setNotice(result.notice ?? null);
+        overlay.setStatus(null);
+        platform.hideNativeSubtitles(true);
+        lastTimeMs = nextVideo.currentTime * 1000;
         paint();
-      });
+        void translateCues(
+          cues,
+          translations,
+          trackLang,
+          settings.targetLang,
+          lastTimeMs,
+          () => token === session,
+          paint,
+        );
+
+        stopClock = bindPlayback(nextVideo, (timeMs) => {
+          if (token !== session) return;
+          lastTimeMs = timeMs;
+          paint();
+        });
+      } finally {
+        if (token === session) loading = false;
+      }
     })();
   }, 160);
 
-  platform.watchNavigation(() => {
+  const syncAd = () => {
+    const playing = platform.isAdPlaying();
+    if (playing) {
+      adWasPlaying = true;
+      overlay.setAdMode(true);
+      return;
+    }
+    if (!adWasPlaying) return;
+    adWasPlaying = false;
+    overlay.setAdMode(false);
+    if (cues.length === 0 && !loading) boot();
+    else paint();
+  };
+
+  let observedPlayer: Element | null = null;
+  let adObserver: MutationObserver | null = null;
+  const attachAdObserver = () => {
+    const player = document.getElementById('movie_player');
+    if (!player || player === observedPlayer) return;
+    adObserver?.disconnect();
+    observedPlayer = player;
+    adObserver = new MutationObserver(syncAd);
+    adObserver.observe(player, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+    syncAd();
+  };
+  attachAdObserver();
+  const playerObserver = new MutationObserver(attachAdObserver);
+  playerObserver.observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+  });
+
+  const abandon = () => {
+    session += 1;
+    stopClock?.();
+    stopClock = null;
+    cues = [];
+    translations = new Map();
     overlay.unmount();
     platform.hideNativeSubtitles(false);
+  };
+
+  platform.watchNavigation(() => {
+    abandon();
     boot();
   });
   chrome.storage.onChanged.addListener((changes, area) => {

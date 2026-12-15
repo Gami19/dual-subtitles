@@ -1,7 +1,12 @@
 import type { Cue, TimedWord } from '../core/types';
 
 export type CaptionFailureReason =
-  'not-ready' | 'no-captions' | 'no-track' | 'fetch-failed' | 'target-language';
+  | 'not-ready'
+  | 'no-captions'
+  | 'no-track'
+  | 'fetch-failed'
+  | 'target-language'
+  | 'audio-target';
 
 export type CaptionLoadResult =
   | {

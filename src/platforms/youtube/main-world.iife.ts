@@ -1,4 +1,5 @@
 import { prepareAsrCaptions } from '../../core/captions/asr';
+import { gateCaptionsOnAudio } from '../../core/captions/audio-language';
 import { parseTranscript } from '../../core/captions/parse';
 import {
   fallbackNotice,
@@ -90,6 +91,17 @@ async function loadFromPlayer(
       )
       .join(', ') || '(none)',
   );
+  const gate = gateCaptionsOnAudio(response, request.targetLang);
+  dualsubsLog(
+    'default audio',
+    gate.detection.languageCode ?? 'unknown',
+    gate.detection.source,
+  );
+  if (gate.action === 'skip') {
+    dualsubsLog('audio is in target language; skipped');
+    return { ok: false, reason: 'audio-target', message: '' };
+  }
+
   if (tracks.length === 0)
     return { ok: false, reason: 'no-captions', message: ja.noCaptions };
 
@@ -422,7 +434,8 @@ function respond(requestId: string, result: CaptionLoadResult): void {
     result.reason === 'no-captions' ||
     result.reason === 'no-track' ||
     result.reason === 'not-ready' ||
-    result.reason === 'target-language'
+    result.reason === 'target-language' ||
+    result.reason === 'audio-target'
   ) {
     dualsubsLog('caption response', result.reason, result.message);
   } else {
