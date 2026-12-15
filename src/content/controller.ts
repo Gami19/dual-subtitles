@@ -137,10 +137,13 @@ export function startPlatform(platform: Platform): void {
         if (
           !result.ok &&
           (result.reason === 'target-language' ||
-            result.reason === 'audio-target')
+            result.reason === 'audio-target' ||
+            result.reason === 'unsupported-language')
         ) {
           if (result.reason === 'audio-target') {
             dualsubsLog('audio is in target language; skipped');
+          } else if (result.reason === 'unsupported-language') {
+            dualsubsLog('no English/Spanish captions; skipped');
           } else {
             dualsubsLog('captions are in target language; hidden');
           }

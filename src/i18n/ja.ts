@@ -83,13 +83,13 @@ export const ja = {
 } as const;
 
 export const LANGUAGE_OPTIONS = [
-  { code: 'auto', label: '自動（手動字幕を優先）' },
+  { code: 'auto', label: '動画に合わせる（手動字幕を優先）' },
   { code: 'en', label: '英語' },
   { code: 'ja', label: '日本語' },
   { code: 'zh-Hans', label: '中国語（簡体）' },
   { code: 'zh-Hant', label: '中国語（繁体）' },
   { code: 'ko', label: '韓国語' },
-  { code: 'es', label: 'スペイン語（自動）' },
+  { code: 'es', label: 'スペイン語（すべての地域）' },
   { code: 'es-ES', label: 'スペイン語（スペイン）' },
   { code: 'es-419', label: 'スペイン語（中南米）' },
   { code: 'fr', label: 'フランス語' },

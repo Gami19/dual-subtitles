@@ -76,6 +76,35 @@ const STARTERS = new Set([
   'si',
   'pero',
   'entonces',
+  'hemos',
+  'han',
+  'ha',
+  'he',
+  'hay',
+  'está',
+  'estan',
+  'están',
+  'estoy',
+  'estamos',
+  'soy',
+  'eres',
+  'creo',
+  'porque',
+  'también',
+  'tambien',
+  'además',
+  'ademas',
+  'aquí',
+  'aqui',
+  'ahora',
+  'luego',
+  'después',
+  'despues',
+  'yo',
+  'él',
+  'ella',
+  'nosotros',
+  'ellos',
 ]);
 
 export interface SegmentLimits {
@@ -176,23 +205,32 @@ export function segmentTimedWords(
     const previous = merged.at(-1);
     const first = group.words[0];
     const last = group.words.at(-1);
+    const startsAsFragment =
+      Boolean(first) &&
+      !isSentenceStart(first?.text ?? '', 0) &&
+      !/^[¿¡]/u.test(first?.text ?? '');
     const fragment =
       previous &&
       !group.sealedBefore &&
-      group.words.length <= 3 &&
       first &&
       last &&
-      !isSentenceStart(first.text, 0) &&
-      !/^[¿¡]/u.test(first.text) &&
-      !endsSentence(last.text);
+      startsAsFragment &&
+      !endsSentence(last.text) &&
+      (group.words.length <= 3 || /^[\p{Ll}]/u.test(first.text));
     if (fragment && previous) {
+      const previousText = join(previous);
+      const previousFull =
+        previous.length >= limits.maxWords ||
+        previousText.length >= limits.maxChars;
+      const roomy = /^[\p{Ll}]/u.test(first.text) && !previousFull;
       const combined = join([...previous, ...group.words]);
       const duration =
         (group.words.at(-1)?.endMs ?? 0) - (previous[0]?.startMs ?? 0);
       if (
-        previous.length + group.words.length <= limits.maxWords &&
-        combined.length <= limits.maxChars &&
-        duration <= limits.maxDurationMs
+        previous.length + group.words.length <=
+          limits.maxWords + (roomy ? 8 : 0) &&
+        combined.length <= limits.maxChars + (roomy ? 48 : 0) &&
+        duration <= limits.maxDurationMs + (roomy ? 2000 : 0)
       ) {
         previous.push(...group.words);
         continue;

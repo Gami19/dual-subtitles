@@ -123,8 +123,12 @@ async function loadFromPlayer(
     gate.detection.source,
   );
   if (gate.action === 'skip') {
-    dualsubsLog('audio is in target language; skipped');
-    return { ok: false, reason: 'audio-target', message: '' };
+    if (gate.reason === 'target-language') {
+      dualsubsLog('audio is in target language; skipped');
+      return { ok: false, reason: 'audio-target', message: '' };
+    }
+    dualsubsLog('no English/Spanish captions; skipped');
+    return { ok: false, reason: 'unsupported-language', message: '' };
   }
 
   if (tracks.length === 0)
@@ -135,17 +139,17 @@ async function loadFromPlayer(
     request.sourceLang,
     request.targetLang,
   );
-  if (!choice)
-    return { ok: false, reason: 'no-captions', message: ja.noCaptions };
+  if (!choice) {
+    dualsubsLog('no English/Spanish captions; skipped');
+    return { ok: false, reason: 'unsupported-language', message: '' };
+  }
   const track = choice.track;
   if (shownTrackIsTargetLanguage(track, request.targetLang)) {
     dualsubsLog('captions are in target language; hidden');
     return { ok: false, reason: 'target-language', message: '' };
   }
-  const notice = choice.fallback
-    ? fallbackNotice(request.sourceLang, choice)
-    : null;
-  if (notice) dualsubsLog(notice);
+  if (choice.fallback) dualsubsLog(fallbackNotice(request.sourceLang, choice));
+  const notice = null;
 
   const cache = hookState().cache;
   const cached = cache.find(request.videoId, track.languageCode, track.kind);
@@ -459,7 +463,8 @@ function respond(requestId: string, result: CaptionLoadResult): void {
     result.reason === 'no-track' ||
     result.reason === 'not-ready' ||
     result.reason === 'target-language' ||
-    result.reason === 'audio-target'
+    result.reason === 'audio-target' ||
+    result.reason === 'unsupported-language'
   ) {
     dualsubsLog('caption response', result.reason, result.message);
   } else {

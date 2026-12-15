@@ -6,7 +6,8 @@ export type CaptionFailureReason =
   | 'no-track'
   | 'fetch-failed'
   | 'target-language'
-  | 'audio-target';
+  | 'audio-target'
+  | 'unsupported-language';
 
 export type CaptionLoadResult =
   | {

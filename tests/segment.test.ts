@@ -103,6 +103,37 @@ describe('segmentTimedWords', () => {
   });
 });
 
+describe('Spanish asr commentary', () => {
+  const sentence =
+    'sido un gran partido de muchos goles creo que la afición ha disfrutado mucho Hemos jugado';
+
+  it('splits at Hemos and does not leave the fragment on that cue', () => {
+    const words = sentence
+      .split(' ')
+      .map((text, index) => word(text, index * 280));
+    const cues = segmentAsrWords(words).map((cue) => cue.text);
+    expect(cues).toEqual([
+      'sido un gran partido de muchos goles creo que la afición ha disfrutado mucho',
+      'Hemos jugado',
+    ]);
+    expect(
+      cues.some((cue) => cue.startsWith('sido') && cue.includes('Hemos')),
+    ).toBe(false);
+  });
+
+  it('merges the lowercase fragment onto the previous sentence', () => {
+    const words = ['El', 'equipo', 'marcó', ...sentence.split(' ')].map(
+      (text, index) => word(text, index * 280),
+    );
+    const cues = segmentAsrWords(words).map((cue) => cue.text);
+    expect(cues[0]?.startsWith('sido')).toBe(false);
+    expect(cues.at(-1)).toBe('Hemos jugado');
+    expect(
+      cues.some((cue) => cue.includes('sido') && cue.includes('Hemos')),
+    ).toBe(false);
+  });
+});
+
 describe('splitCueText', () => {
   it('puts each detected sentence on its own line', () => {
     expect(

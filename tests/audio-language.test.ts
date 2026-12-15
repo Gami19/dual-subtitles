@@ -180,4 +180,39 @@ describe('gateCaptionsOnAudio', () => {
       gateCaptionsOnAudio({ videoDetails: { title: 'untitled' } }, 'ja').action,
     ).toBe('load');
   });
+
+  it('skips reliable audio that is neither English nor Spanish', () => {
+    expect(
+      gateCaptionsOnAudio(
+        {
+          streamingData: {
+            adaptiveFormats: [
+              { audioTrack: { id: 'ko.4', audioIsDefault: true } },
+            ],
+          },
+          captions: {
+            playerCaptionsTracklistRenderer: {
+              captionTracks: [englishAsr],
+            },
+          },
+        },
+        'ja',
+      ),
+    ).toMatchObject({
+      action: 'skip',
+      reason: 'unsupported-audio',
+      detection: { languageCode: 'ko', source: 'default-audio-track' },
+    });
+  });
+
+  it('does not skip on microformat alone when the audio language is unreliable', () => {
+    expect(
+      gateCaptionsOnAudio(
+        {
+          microformat: { playerMicroformatRenderer: { audioLanguage: 'ko' } },
+        },
+        'ja',
+      ).action,
+    ).toBe('load');
+  });
 });

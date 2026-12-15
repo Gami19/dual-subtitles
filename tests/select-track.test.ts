@@ -56,15 +56,16 @@ describe('selectCaptionTrack', () => {
     );
     expect(selectCaptionTrack(tracks, 'en')?.fallback).toBe(false);
     expect(selectCaptionTrack(tracks, 'zh-Hans')?.track.languageCode).toBe(
-      'zh-CN',
+      'en-US',
     );
-    expect(selectCaptionTrack(tracks, 'ja')?.track.kind).toBe('asr');
+    expect(selectCaptionTrack(tracks, 'zh-Hans')?.fallback).toBe(true);
+    expect(selectCaptionTrack(tracks, 'en', 'ja')?.track.kind).toBeUndefined();
     expect(
       isAsrTrack({ baseUrl: 'x', languageCode: 'en', vssId: 'a.en' }),
     ).toBe(true);
   });
 
-  it('falls back to the video language when the requested one is missing', () => {
+  it('falls back only to English or Spanish, and skips every other language', () => {
     const japaneseOnly: CaptionTrack[] = [
       { baseUrl: 'https://example.com/ja', languageCode: 'ja', vssId: '.ja' },
       {
@@ -74,28 +75,43 @@ describe('selectCaptionTrack', () => {
         vssId: 'a.ja',
       },
     ];
-    const choice = selectCaptionTrack(japaneseOnly, 'en', 'ja');
-    if (!choice) throw new Error('expected a fallback track');
+    expect(selectCaptionTrack(japaneseOnly, 'en', 'ja')).toBeNull();
+    expect(
+      selectCaptionTrack(
+        [track('ko', 'https://example.com/ko'), ...japaneseOnly],
+        'ko',
+        'ja',
+      ),
+    ).toBeNull();
+
+    const spanish = track('es', 'https://example.com/es', 'asr');
+    const choice = selectCaptionTrack([spanish, ...japaneseOnly], 'en', 'ja');
+    if (!choice) throw new Error('expected a Spanish fallback');
     expect(choice.fallback).toBe(true);
-    expect(choice.track.baseUrl).toBe('https://example.com/ja');
-    expect(fallbackNotice('en', choice)).toBe(
-      '英語の字幕がないため、日本語の字幕を表示しています（利用可能: 日本語）',
+    expect(choice.track.languageCode).toBe('es');
+    expect(fallbackNotice('en', choice)).toContain(
+      'スペイン語（すべての地域）',
     );
+    expect(fallbackNotice('en', choice)).not.toContain('自動生成');
   });
 
-  it('uses an asr track in another language when that is all the video has', () => {
-    const onlyAsr: CaptionTrack[] = [
-      {
-        baseUrl: 'https://example.com/ja-asr',
-        languageCode: 'ja',
-        vssId: 'a.ja',
-      },
-    ];
-    const choice = selectCaptionTrack(onlyAsr, 'en', 'ja');
-    if (!choice) throw new Error('expected an asr fallback');
-    expect(choice.fallback).toBe(true);
-    expect(choice.track.kind).toBeUndefined();
-    expect(isAsrTrack(choice.track)).toBe(true);
+  it('does not use a non-English non-Spanish asr track', () => {
+    expect(
+      selectCaptionTrack(
+        [
+          {
+            baseUrl: 'https://example.com/ja-asr',
+            languageCode: 'ja',
+            vssId: 'a.ja',
+          },
+        ],
+        'en',
+        'ja',
+      ),
+    ).toBeNull();
+    expect(
+      isAsrTrack({ baseUrl: 'x', languageCode: 'en', vssId: 'a.en' }),
+    ).toBe(true);
   });
 
   it('auto mode prefers a manual track that is not the target language', () => {
@@ -114,10 +130,10 @@ describe('selectCaptionTrack', () => {
         vssId: 'a.ja',
       },
     ];
-    const fallback = selectCaptionTrack(japaneseOnly, 'en', 'ja');
-    if (!fallback) throw new Error('expected fallback');
-    expect(shownTrackIsTargetLanguage(fallback.track, 'ja')).toBe(true);
-    expect(shownTrackIsTargetLanguage(fallback.track, 'ja-JP')).toBe(true);
+    const japaneseTrack = japaneseOnly[0];
+    if (!japaneseTrack) throw new Error('expected a track');
+    expect(shownTrackIsTargetLanguage(japaneseTrack, 'ja')).toBe(true);
+    expect(shownTrackIsTargetLanguage(japaneseTrack, 'ja-JP')).toBe(true);
     expect(
       shownTrackIsTargetLanguage(
         { baseUrl: 'x', languageCode: 'ja', vssId: 'a.ja' },
@@ -130,11 +146,8 @@ describe('selectCaptionTrack', () => {
     expect(both.track.languageCode).toBe('en-US');
     expect(shownTrackIsTargetLanguage(both.track, 'ja')).toBe(false);
 
-    const explicitJapanese = selectCaptionTrack(japaneseOnly, 'ja', 'en');
-    if (!explicitJapanese) throw new Error('expected japanese source');
-    expect(shownTrackIsTargetLanguage(explicitJapanese.track, 'en')).toBe(
-      false,
-    );
+    expect(selectCaptionTrack(japaneseOnly, 'ja', 'en')).toBeNull();
+    expect(shownTrackIsTargetLanguage(japaneseTrack, 'en')).toBe(false);
   });
 
   it('prefers Spain, then any Spanish track, before another language', () => {

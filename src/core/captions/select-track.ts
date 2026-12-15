@@ -1,5 +1,6 @@
 import { languageLabel } from '../../i18n/ja';
 import type { CaptionTrack } from '../types';
+import { isAllowedSourceLanguage } from './allowed-languages';
 import {
   isSpanishCode,
   spanishCodesMatch,
@@ -80,10 +81,10 @@ export function trackMatchesLanguage(
 }
 
 /**
- * Pick a caption track.
+ * Pick a caption track in English or Spanish only.
  * Manual tracks win over auto-generated ones. Regional codes match their base language.
- * If the requested language is missing, use the video's own track (manual, then asr,
- * preferring a language other than the translation target) and mark fallback.
+ * If the requested language is missing, use the other allowed language and mark fallback.
+ * Korean, Japanese, and other languages are not shown.
  * YouTube's tlang translation is not used: it would replace the spoken words.
  */
 export function selectCaptionTrack(
@@ -93,31 +94,40 @@ export function selectCaptionTrack(
 ): CaptionTrackChoice | null {
   if (tracks.length === 0) return null;
   const availableLanguageCodes = uniqueLanguageCodes(tracks);
+  const allowed = tracks.filter((track) =>
+    isAllowedSourceLanguage(trackLanguageCode(track)),
+  );
+  if (allowed.length === 0) return null;
+
   const spanish = spanishSelection(sourceLang);
   if (spanish) {
-    const picked = preferSpanish(tracks, spanish);
+    const picked = preferSpanish(allowed, spanish);
     if (picked) {
       return { track: picked, fallback: false, availableLanguageCodes };
     }
-    const fallback = preferOriginal(tracks, targetLang);
-    if (!fallback) return null;
-    return { track: fallback, fallback: true, availableLanguageCodes };
-  }
-  if (sourceLang.toLowerCase() !== 'auto') {
-    const matches = tracks.filter((track) =>
+  } else if (
+    sourceLang.toLowerCase() !== 'auto' &&
+    isAllowedSourceLanguage(sourceLang)
+  ) {
+    const matches = allowed.filter((track) =>
       trackMatchesLanguage(track, sourceLang),
     );
     const picked = preferManual(matches);
     if (picked) {
       return { track: picked, fallback: false, availableLanguageCodes };
     }
-    const fallback = preferOriginal(tracks, targetLang);
-    if (!fallback) return null;
-    return { track: fallback, fallback: true, availableLanguageCodes };
   }
-  const picked = preferOriginal(tracks, targetLang);
-  if (!picked) return null;
-  return { track: picked, fallback: false, availableLanguageCodes };
+
+  const fallback = preferOriginal(allowed, targetLang);
+  if (!fallback) return null;
+  const usedRequested =
+    sourceLang.toLowerCase() === 'auto' ||
+    trackMatchesLanguage(fallback, sourceLang);
+  return {
+    track: fallback,
+    fallback: !usedRequested,
+    availableLanguageCodes,
+  };
 }
 
 export function fallbackNotice(

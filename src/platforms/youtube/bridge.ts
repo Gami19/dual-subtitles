@@ -122,7 +122,8 @@ function sanitizeResult(value: unknown): CaptionLoadResult {
     reason === 'no-track' ||
     reason === 'fetch-failed' ||
     reason === 'target-language' ||
-    reason === 'audio-target'
+    reason === 'audio-target' ||
+    reason === 'unsupported-language'
   ) {
     const message =
       typeof value.message === 'string' ? value.message : ja.captionsFailed;

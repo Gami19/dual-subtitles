@@ -1,5 +1,6 @@
 import { parseCaptionTracks } from '../../platforms/youtube/player-response';
 import { isRecord } from '../guard';
+import { isAllowedSourceLanguage } from './allowed-languages';
 import { isAsrTrack, languageMatches, trackLanguageCode } from './select-track';
 
 /**
@@ -53,18 +54,44 @@ export function audioMatchesTarget(
   return languageMatches(languageCode, targetLang);
 }
 
+/** Spoken-language signals trusted enough to hide captions before a track is chosen. */
+export const RELIABLE_AUDIO_SOURCES = [
+  'default-audio-track',
+  'audio-tracks',
+  'asr-caption',
+] as const satisfies readonly AudioLanguageSource[];
+
+export function isReliableAudioSource(source: AudioLanguageSource): boolean {
+  return (RELIABLE_AUDIO_SOURCES as readonly string[]).includes(source);
+}
+
 export type AudioCaptionGate =
-  | { action: 'skip'; detection: AudioLanguageDetection }
+  | {
+      action: 'skip';
+      reason: 'target-language' | 'unsupported-audio';
+      detection: AudioLanguageDetection;
+    }
   | { action: 'load'; detection: AudioLanguageDetection };
 
-/** Skip caption fetch when the default spoken language is the translation target. */
+/**
+ * Skip caption fetch when the spoken language is the translation target,
+ * or when a reliable signal says it is neither English nor Spanish.
+ * microformat and videoDetails are not reliable enough to skip on their own.
+ */
 export function gateCaptionsOnAudio(
   response: unknown,
   targetLang: string,
 ): AudioCaptionGate {
   const detection = detectDefaultAudioLanguage(response);
   if (audioMatchesTarget(detection.languageCode, targetLang)) {
-    return { action: 'skip', detection };
+    return { action: 'skip', reason: 'target-language', detection };
+  }
+  if (
+    detection.languageCode &&
+    isReliableAudioSource(detection.source) &&
+    !isAllowedSourceLanguage(detection.languageCode)
+  ) {
+    return { action: 'skip', reason: 'unsupported-audio', detection };
   }
   return { action: 'load', detection };
 }
