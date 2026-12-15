@@ -1,3 +1,5 @@
+import { parseModelPunctuation } from '../../core/punctuation/parse-response';
+import { PUNCTUATION_SYSTEM_PROMPT } from '../../core/punctuation/prompt';
 import { languageName } from '../../core/translate/languages';
 import type { Settings, TranslationRequest } from '../../core/types';
 
@@ -31,16 +33,10 @@ export async function punctuateWithOpenAI(
   text: string,
   settings: Settings,
 ): Promise<string> {
-  const system = [
-    'You restore punctuation to an automatic speech-recognition transcript.',
-    'Do not translate.',
-    'Do not add, remove, merge, or reorder words.',
-    'Keep every original word in order.',
-    'You may fix capitalization and insert punctuation.',
-    'Put each sentence on its own line.',
-    'Return only the punctuated transcript.',
-  ].join(' ');
-  return complete(settings, system, text, 900);
+  const raw = await complete(settings, PUNCTUATION_SYSTEM_PROMPT, text, 900);
+  const punctuated = parseModelPunctuation(raw);
+  if (!punctuated) throw new Error('OpenAIの応答が空です');
+  return punctuated;
 }
 
 async function complete(

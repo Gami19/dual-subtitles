@@ -25,6 +25,10 @@ export interface CaptionTrack {
 
 export type TranslationEngineId = 'google' | 'deepl' | 'openai';
 
+/** Who adds punctuation to auto-generated captions. The feature stays off until punctuateAsr is true. */
+export type PunctuationProviderId =
+  'auto' | 'chrome-ai' | 'gemini' | 'openai' | 'openai-compatible';
+
 export type TranslateMode = 'sentence' | 'word';
 
 export interface Settings {
@@ -37,8 +41,14 @@ export interface Settings {
   deeplApiKey: string;
   openaiApiKey: string;
   openaiModel: string;
-  /** Ask OpenAI to punctuate auto-captions. Off unless an OpenAI key is saved. */
+  /** Off by default. When on, auto-captions can be punctuated by the selected provider. */
   punctuateAsr: boolean;
+  punctuationProvider: PunctuationProviderId;
+  geminiApiKey: string;
+  geminiModel: string;
+  compatibleBaseUrl: string;
+  compatibleModel: string;
+  compatibleApiKey: string;
 }
 
 export interface PublicSettings {
@@ -48,6 +58,7 @@ export interface PublicSettings {
   fontSize: number;
   engine: TranslationEngineId;
   punctuateAsr: boolean;
+  punctuationProvider: PunctuationProviderId;
 }
 
 export interface SavedWord {

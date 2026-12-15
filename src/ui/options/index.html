@@ -62,12 +62,65 @@
           </label>
           <label class="field inline">
             <input id="punctuate-asr" type="checkbox" />
-            自動字幕を句読点で整える（OpenAI）
+            自動字幕を句読点で整える
           </label>
           <p class="hint">
-            オフのときは無音の長さで文に区切ります。オンにすると OpenAI が句読点と文の切れ目を補い、各単語の時刻へ戻します。失敗したときは無音区切りのままです。OpenAI
-            の API キーが必要で、初期状態はオフです。
+            初期状態はオフです。オンにすると、選んだエンジンが句読点と文の切れ目を補い、各単語の時刻へ戻します。失敗したときや使えるエンジンが無いときは、無音区切りのままです。
           </p>
+          <label class="field">
+            句読点のエンジン
+            <select id="punctuation-provider">
+              <option value="auto">自動</option>
+              <option value="chrome-ai">Chrome 内蔵 AI（Gemini Nano）</option>
+              <option value="gemini">Gemini API</option>
+              <option value="openai">OpenAI</option>
+              <option value="openai-compatible">OpenAI 互換</option>
+            </select>
+          </label>
+          <p id="punctuation-auto-hint" class="hint" hidden>
+            自動は、Chrome 内蔵 AI が利用できるときそれを使い、無ければ Gemini、OpenAI、OpenAI 互換の順に試します。
+          </p>
+          <div id="chrome-ai-panel">
+            <p id="chrome-ai-status" class="hint" role="status">状態を確認しています…</p>
+            <div class="actions">
+              <button id="chrome-ai-download" class="primary" type="button">モデルをダウンロード</button>
+            </div>
+          </div>
+          <div id="gemini-panel">
+            <label class="field">
+              Gemini APIキー
+              <input id="gemini-key" type="password" autocomplete="off" spellcheck="false" />
+            </label>
+            <label class="field">
+              Gemini モデル
+              <input id="gemini-model" type="text" autocomplete="off" spellcheck="false" />
+            </label>
+          </div>
+          <p id="openai-punctuate-note" class="hint" hidden>
+            OpenAI を選ぶと、上の OpenAI API キーとモデルを使います。
+          </p>
+          <div id="compatible-panel">
+            <label class="field">
+              互換 API のベース URL
+              <input id="compatible-base-url" type="url" autocomplete="off" spellcheck="false" placeholder="http://localhost:11434/v1" />
+            </label>
+            <label class="field">
+              互換 API のモデル
+              <input id="compatible-model" type="text" autocomplete="off" spellcheck="false" />
+            </label>
+            <label class="field">
+              互換 API のキー（空でも可）
+              <input id="compatible-key" type="password" autocomplete="off" spellcheck="false" />
+            </label>
+            <div class="actions">
+              <button id="compatible-permission" type="button">この接続を許可</button>
+              <span id="compatible-permission-status" class="status" role="status"></span>
+            </div>
+          </div>
+          <div class="actions">
+            <button id="punctuate-test" type="button">テスト</button>
+            <span id="punctuate-test-result" class="status" role="status"></span>
+          </div>
           <p class="hint">キーは chrome.storage.local に保存され、拡張機能のサービスワーカーからだけ読みます。</p>
           <p id="key-warning" class="warning"></p>
           <div class="actions">

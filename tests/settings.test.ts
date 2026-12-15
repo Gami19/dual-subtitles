@@ -31,12 +31,27 @@ describe('normalizeSettings', () => {
     expect(settings.punctuateAsr).toBe(false);
   });
 
-  it('allows ASR punctuation only when an OpenAI key is saved', () => {
-    expect(normalizeSettings({ punctuateAsr: true }).punctuateAsr).toBe(false);
+  it('keeps punctuation off by default and accepts a provider', () => {
+    expect(normalizeSettings({}).punctuateAsr).toBe(false);
+    expect(normalizeSettings({}).punctuationProvider).toBe('auto');
+    expect(normalizeSettings({ punctuateAsr: true }).punctuateAsr).toBe(true);
     expect(
-      normalizeSettings({ punctuateAsr: true, openaiApiKey: 'sk-test' })
-        .punctuateAsr,
-    ).toBe(true);
+      normalizeSettings({ punctuationProvider: 'gemini' }).punctuationProvider,
+    ).toBe('gemini');
+    expect(
+      normalizeSettings({ punctuationProvider: 'nope' }).punctuationProvider,
+    ).toBe('auto');
+    expect(normalizeSettings({ geminiModel: '' }).geminiModel).toBe(
+      'gemini-2.5-flash-lite',
+    );
+    expect(
+      normalizeSettings({ compatibleBaseUrl: 'http://localhost:11434/v1/' })
+        .compatibleBaseUrl,
+    ).toBe('http://localhost:11434/v1');
+    expect(
+      normalizeSettings({ compatibleBaseUrl: 'ftp://example.com' })
+        .compatibleBaseUrl,
+    ).toBe('');
   });
 
   it('keeps public settings free of API keys', () => {
@@ -52,6 +67,7 @@ describe('normalizeSettings', () => {
       fontSize: 20,
       engine: 'openai',
       punctuateAsr: false,
+      punctuationProvider: 'auto',
     });
   });
 });

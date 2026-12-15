@@ -150,9 +150,10 @@ export async function applyAsrPunctuation(
   punctuate: (
     texts: string[],
   ) => Promise<Array<{ text: string; error: string | null }>>,
+  maxChars = 1200,
 ): Promise<Cue[] | null> {
   if (words.length === 0) return null;
-  const batches = planWordBatches(words);
+  const batches = planWordBatches(words, maxChars);
   let response: Array<{ text: string; error: string | null }>;
   try {
     response = await punctuate(batches.map((batch) => joinTimedWords(batch)));

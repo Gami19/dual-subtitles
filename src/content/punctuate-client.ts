@@ -1,12 +1,20 @@
 import { applyAsrPunctuation } from '../core/captions/asr';
 import { isRecord } from '../core/guard';
 import { PUNCTUATE_MESSAGE } from '../core/messages';
+import { punctuationBatchChars } from '../core/punctuation/select';
+import { toPublicSettings } from '../core/settings';
 import type { Cue, TimedWord } from '../core/types';
+import { loadSettings } from '../storage/settings-store';
 
 export async function punctuateAsrWords(
   words: readonly TimedWord[],
 ): Promise<Cue[] | null> {
-  return applyAsrPunctuation(words, requestPunctuation);
+  const settings = toPublicSettings(await loadSettings());
+  return applyAsrPunctuation(
+    words,
+    requestPunctuation,
+    punctuationBatchChars(settings.punctuationProvider),
+  );
 }
 
 async function requestPunctuation(

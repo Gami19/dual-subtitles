@@ -30,9 +30,26 @@ export const ja = {
   openaiModel: 'OpenAI モデル',
   keyHint:
     'キーは chrome.storage.local に保存され、拡張機能のサービスワーカーからだけ読みます。',
-  punctuateAsr: '自動字幕を句読点で整える（OpenAI）',
+  punctuateAsr: '自動字幕を句読点で整える',
   punctuateAsrHint:
-    'オフのときは無音の長さで文に区切ります。オンにすると OpenAI が句読点と文の切れ目を補い、各単語の時刻へ戻します。失敗したときは無音区切りのままです。OpenAI の API キーが必要で、初期状態はオフです。',
+    '初期状態はオフです。オンにすると、選んだエンジンが句読点と文の切れ目を補い、各単語の時刻へ戻します。失敗したときや使えるエンジンが無いときは、無音区切りのままです。',
+  punctuationProvider: '句読点のエンジン',
+  punctuationAuto:
+    '自動は、Chrome 内蔵 AI が利用できるときそれを使い、無ければ Gemini、OpenAI、OpenAI 互換の順に試します。',
+  geminiKey: 'Gemini APIキー',
+  geminiModel: 'Gemini モデル',
+  compatibleBaseUrl: '互換 API のベース URL',
+  compatibleModel: '互換 API のモデル',
+  compatibleKey: '互換 API のキー（空でも可）',
+  compatiblePermission: 'この接続を許可',
+  chromeAiDownload: 'モデルをダウンロード',
+  punctuateTest: 'テスト',
+  chromeAiAvailable: 'Chrome 内蔵 AI は利用できます',
+  chromeAiDownloadable: 'モデルのダウンロードが必要です',
+  chromeAiDownloading: 'モデルをダウンロードしています',
+  chromeAiUnavailable: 'この端末では Chrome 内蔵 AI を使えません',
+  chromeAiMissing:
+    'この Chrome では内蔵 AI を使えません（拡張機能向け Prompt API は Chrome 138 以降）',
   missingKey: 'このエンジンを使うにはAPIキーが必要です。',
   saveSettings: '設定を保存',
   savedSettings: '保存しました',

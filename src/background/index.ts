@@ -1,8 +1,13 @@
 import {
   isPunctuateRequest,
+  isPunctuateTestRequest,
   isTranslateRequest,
+  PUNCTUATION_SAMPLE,
+  type PunctuateTestResponse,
   type TranslateResponse,
 } from '../core/messages';
+import { punctuationCacheId } from '../core/punctuation/prompt';
+import { resolvePunctuationProvider } from '../core/punctuation/select';
 import { translateBatch } from '../core/translate/batch';
 import { engineCacheId, MemoryTranslationCache } from '../core/translate/cache';
 import type { Settings, TranslationRequest } from '../core/types';
@@ -10,13 +15,21 @@ import { loadCache, saveCache } from '../storage/cache-store';
 import { loadSettings } from '../storage/settings-store';
 import { translateWithDeepL } from './providers/deepl';
 import { translateWithGoogle } from './providers/google';
-import { punctuateWithOpenAI, translateWithOpenAI } from './providers/openai';
+import { translateWithOpenAI } from './providers/openai';
+import {
+  punctuateWithResolvedProvider,
+  readChromeAiAvailability,
+} from './punctuation';
 
 const MAX_TEXTS = 80;
 
 chrome.runtime.onMessage.addListener(
   (message: unknown, sender, sendResponse) => {
     if (sender.id !== chrome.runtime.id) return;
+    if (isPunctuateTestRequest(message)) {
+      void punctuateSample().then(sendResponse);
+      return true;
+    }
     if (isPunctuateRequest(message)) {
       void punctuateRequest(message.texts).then(sendResponse);
       return true;
@@ -93,11 +106,13 @@ async function punctuateRequest(
   }
   try {
     const settings = await loadSettings();
-    if (!settings.openaiApiKey.trim()) {
-      return texts.map(() => ({
-        text: '',
-        error: 'OpenAIのAPIキーが未設定です',
-      }));
+    const chromeAi = await readChromeAiAvailability();
+    const resolved = resolvePunctuationProvider(settings, chromeAi);
+    if (!resolved?.ready) {
+      const error = resolved
+        ? '選んだ句読点エンジンはまだ使えません'
+        : '使える句読点エンジンがありません';
+      return texts.map(() => ({ text: '', error }));
     }
     const cache = MemoryTranslationCache.from(await loadCache());
     const results = await translateBatch(
@@ -108,10 +123,11 @@ async function punctuateRequest(
         mode: 'sentence' as const,
       })),
       {
-        engineId: `punctuate:${settings.openaiModel}`,
+        engineId: punctuationCacheId(resolved.id, resolved.detail),
         cache,
-        concurrency: 2,
-        translate: (request) => punctuateWithOpenAI(request.text, settings),
+        concurrency: resolved.id === 'chrome-ai' ? 1 : 2,
+        translate: (request) =>
+          punctuateWithResolvedProvider(request.text, settings, resolved.id),
       },
     );
     await saveCache(cache.toJSON());
@@ -121,6 +137,22 @@ async function punctuateRequest(
       error instanceof Error ? error.message : '句読点の補完に失敗しました';
     return texts.map(() => ({ text: '', error: messageText }));
   }
+}
+
+async function punctuateSample(): Promise<PunctuateTestResponse> {
+  const result = await punctuateRequest([PUNCTUATION_SAMPLE]);
+  const first = result[0];
+  const settings = await loadSettings();
+  const resolved = resolvePunctuationProvider(
+    settings,
+    await readChromeAiAvailability(),
+  );
+  return {
+    ok: Boolean(first?.text) && !first?.error,
+    provider: resolved?.id ?? null,
+    text: first?.text ?? '',
+    error: first?.error ?? null,
+  };
 }
 
 function failure(count: number, message: string): TranslateResponse {

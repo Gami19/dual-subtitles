@@ -36,7 +36,9 @@ export default defineManifest({
     'https://api-free.deepl.com/*',
     'https://api.deepl.com/*',
     'https://api.openai.com/*',
+    'https://generativelanguage.googleapis.com/*',
   ],
+  optional_host_permissions: ['http://*/*', 'https://*/*'],
   content_scripts: [
     {
       matches: ['https://www.youtube.com/*'],
