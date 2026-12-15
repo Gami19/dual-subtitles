@@ -4,6 +4,7 @@ import {
   isAsrTrack,
   languageMatches,
   selectCaptionTrack,
+  shownTrackIsTargetLanguage,
 } from '../src/core/captions/select-track';
 import type { CaptionTrack } from '../src/core/types';
 import { parseCaptionTracks } from '../src/platforms/youtube/player-response';
@@ -88,6 +89,38 @@ describe('selectCaptionTrack', () => {
       'https://example.com/en',
     );
     expect(selectCaptionTrack(tracks, 'auto', 'ja')?.fallback).toBe(false);
+  });
+
+  it('hides captions when the shown track matches the target language', () => {
+    const japaneseOnly: CaptionTrack[] = [
+      { baseUrl: 'https://example.com/ja', languageCode: 'ja', vssId: '.ja' },
+      {
+        baseUrl: 'https://example.com/ja-jp',
+        languageCode: 'ja-JP',
+        vssId: 'a.ja',
+      },
+    ];
+    const fallback = selectCaptionTrack(japaneseOnly, 'en', 'ja');
+    if (!fallback) throw new Error('expected fallback');
+    expect(shownTrackIsTargetLanguage(fallback.track, 'ja')).toBe(true);
+    expect(shownTrackIsTargetLanguage(fallback.track, 'ja-JP')).toBe(true);
+    expect(
+      shownTrackIsTargetLanguage(
+        { baseUrl: 'x', languageCode: 'ja', vssId: 'a.ja' },
+        'ja',
+      ),
+    ).toBe(true);
+
+    const both = selectCaptionTrack(tracks, 'en', 'ja');
+    if (!both) throw new Error('expected english');
+    expect(both.track.languageCode).toBe('en-US');
+    expect(shownTrackIsTargetLanguage(both.track, 'ja')).toBe(false);
+
+    const explicitJapanese = selectCaptionTrack(japaneseOnly, 'ja', 'en');
+    if (!explicitJapanese) throw new Error('expected japanese source');
+    expect(shownTrackIsTargetLanguage(explicitJapanese.track, 'en')).toBe(
+      false,
+    );
   });
 
   it('returns null when there are no tracks', () => {

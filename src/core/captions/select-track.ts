@@ -52,6 +52,14 @@ export function trackLanguageCode(track: CaptionTrack): string {
   return track.languageCode || languageFromVssId(track.vssId);
 }
 
+/** The track we would display is already the translation language, so captions stay hidden. */
+export function shownTrackIsTargetLanguage(
+  track: CaptionTrack,
+  targetLang: string,
+): boolean {
+  return trackMatchesLanguage(track, targetLang);
+}
+
 export function trackMatchesLanguage(
   track: CaptionTrack,
   wanted: string,

@@ -79,7 +79,8 @@ function sanitizeResult(value: unknown): CaptionLoadResult {
     reason === 'not-ready' ||
     reason === 'no-captions' ||
     reason === 'no-track' ||
-    reason === 'fetch-failed'
+    reason === 'fetch-failed' ||
+    reason === 'target-language'
   ) {
     const message =
       typeof value.message === 'string' ? value.message : ja.captionsFailed;

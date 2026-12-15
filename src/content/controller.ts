@@ -109,10 +109,8 @@ export function startPlatform(platform: Platform): void {
       videoId = nextVideoId;
       targetLang = settings.targetLang;
       trackLang = settings.sourceLang === 'auto' ? 'en' : settings.sourceLang;
-      overlay.mount(container, settings.fontSize, trackLang);
-      overlay.setNotice(null);
-      overlay.setStatus(ja.loadingCaptions);
-      platform.hideNativeSubtitles(true);
+      overlay.unmount();
+      platform.hideNativeSubtitles(false);
 
       const result = await platform.loadCaptions(
         nextVideoId,
@@ -120,6 +118,13 @@ export function startPlatform(platform: Platform): void {
         settings.targetLang,
       );
       if (token !== session) return;
+      if (!result.ok && result.reason === 'target-language') {
+        dualsubsLog('captions are in target language; hidden');
+        overlay.unmount();
+        platform.hideNativeSubtitles(false);
+        return;
+      }
+      overlay.mount(container, settings.fontSize, trackLang);
       if (!result.ok) {
         dualsubsLog('captions unavailable', result.reason, result.message);
         overlay.setNotice(null);

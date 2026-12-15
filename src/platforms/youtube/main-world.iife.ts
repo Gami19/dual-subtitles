@@ -3,6 +3,7 @@ import { parseTranscript } from '../../core/captions/parse';
 import {
   fallbackNotice,
   selectCaptionTrack,
+  shownTrackIsTargetLanguage,
 } from '../../core/captions/select-track';
 import { isRecord } from '../../core/guard';
 import type { CaptionTrack } from '../../core/types';
@@ -100,6 +101,10 @@ async function loadFromPlayer(
   if (!choice)
     return { ok: false, reason: 'no-captions', message: ja.noCaptions };
   const track = choice.track;
+  if (shownTrackIsTargetLanguage(track, request.targetLang)) {
+    dualsubsLog('captions are in target language; hidden');
+    return { ok: false, reason: 'target-language', message: '' };
+  }
   const notice = choice.fallback
     ? fallbackNotice(request.sourceLang, choice)
     : null;
@@ -416,7 +421,8 @@ function respond(requestId: string, result: CaptionLoadResult): void {
   } else if (
     result.reason === 'no-captions' ||
     result.reason === 'no-track' ||
-    result.reason === 'not-ready'
+    result.reason === 'not-ready' ||
+    result.reason === 'target-language'
   ) {
     dualsubsLog('caption response', result.reason, result.message);
   } else {
