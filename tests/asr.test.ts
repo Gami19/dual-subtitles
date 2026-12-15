@@ -146,6 +146,14 @@ describe('mapPunctuationToCues', () => {
     expect(cues?.[1]?.endMs).toBe(2700);
   });
 
+  it('keeps Spanish inverted marks on the sentence they open', () => {
+    const cues = mapPunctuationToCues(
+      [word('Cómo', 0, 400), word('estás', 400, 800), word('Hola', 1600, 2000)],
+      '¿Cómo estás?\n¡Hola!',
+    );
+    expect(cues?.map((cue) => cue.text)).toEqual(['¿Cómo estás?', '¡Hola!']);
+  });
+
   it('rejects a transcript that changed the words', () => {
     expect(mapPunctuationToCues(words, 'Hello there.')).toBeNull();
     expect(mapPunctuationToCues(words, 'Hello world.')).toBeNull();

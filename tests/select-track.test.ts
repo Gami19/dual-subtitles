@@ -9,6 +9,20 @@ import {
 import type { CaptionTrack } from '../src/core/types';
 import { parseCaptionTracks } from '../src/platforms/youtube/player-response';
 
+function track(
+  languageCode: string,
+  baseUrl: string,
+  kind?: string,
+): CaptionTrack {
+  return {
+    baseUrl,
+    languageCode,
+    ...(kind
+      ? { kind, vssId: `a.${languageCode}` }
+      : { vssId: `.${languageCode}` }),
+  };
+}
+
 const tracks: CaptionTrack[] = [
   {
     baseUrl: 'https://example.com/ja-asr',
@@ -121,6 +135,76 @@ describe('selectCaptionTrack', () => {
     expect(shownTrackIsTargetLanguage(explicitJapanese.track, 'en')).toBe(
       false,
     );
+  });
+
+  it('prefers Spain, then any Spanish track, before another language', () => {
+    const spanish = [
+      track('es-419', 'https://example.com/419'),
+      track('es-MX', 'https://example.com/mx', 'asr'),
+      track('es', 'https://example.com/es', 'asr'),
+      track('es-ES', 'https://example.com/es-es'),
+      track('en', 'https://example.com/en'),
+    ];
+    expect(selectCaptionTrack(spanish, 'es-ES')?.track.baseUrl).toBe(
+      'https://example.com/es-es',
+    );
+    expect(languageMatches('es-ES', 'es-419')).toBe(false);
+    expect(languageMatches('es-MX', 'es')).toBe(true);
+    const withoutSpain = spanish.filter(
+      (item) => item.languageCode !== 'es-ES',
+    );
+    expect(selectCaptionTrack(withoutSpain, 'es-ES')?.track.languageCode).toBe(
+      'es-419',
+    );
+    const onlyPlain = [track('es', 'https://example.com/es', 'asr')];
+    expect(selectCaptionTrack(onlyPlain, 'es-ES')?.track.languageCode).toBe(
+      'es',
+    );
+    expect(
+      selectCaptionTrack([track('en', 'https://example.com/en')], 'es-ES')
+        ?.fallback,
+    ).toBe(true);
+  });
+
+  it('prefers Latin American Spanish in es-419, es-MX, es-US order', () => {
+    const spanish = [
+      track('es-ES', 'https://example.com/es-es'),
+      track('es-AR', 'https://example.com/ar', 'asr'),
+      track('es-US', 'https://example.com/us'),
+      track('es-MX', 'https://example.com/mx', 'asr'),
+      track('es', 'https://example.com/es'),
+      track('es-419', 'https://example.com/419', 'asr'),
+    ];
+    expect(selectCaptionTrack(spanish, 'es-419')?.track.baseUrl).toBe(
+      'https://example.com/419',
+    );
+    const no419 = spanish.filter((item) => item.languageCode !== 'es-419');
+    expect(selectCaptionTrack(no419, 'es-419')?.track.languageCode).toBe(
+      'es-MX',
+    );
+    const noMexico = no419.filter((item) => item.languageCode !== 'es-MX');
+    expect(selectCaptionTrack(noMexico, 'es-419')?.track.languageCode).toBe(
+      'es-US',
+    );
+    const noUs = noMexico.filter((item) => item.languageCode !== 'es-US');
+    expect(selectCaptionTrack(noUs, 'es-419')?.track.languageCode).toBe(
+      'es-AR',
+    );
+    const noLatam = noUs.filter((item) => item.languageCode !== 'es-AR');
+    expect(selectCaptionTrack(noLatam, 'es-419')?.track.languageCode).toBe(
+      'es-ES',
+    );
+    expect(languageMatches('es-MX', 'es-419')).toBe(true);
+    expect(languageMatches('es-ES', 'es-419')).toBe(false);
+    expect(
+      selectCaptionTrack(
+        [
+          track('es', 'https://example.com/es', 'asr'),
+          track('es', 'https://example.com/es-manual'),
+        ],
+        'es',
+      )?.track.baseUrl,
+    ).toBe('https://example.com/es-manual');
   });
 
   it('returns null when there are no tracks', () => {

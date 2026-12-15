@@ -63,6 +63,17 @@ describe('language codes', () => {
     expect(toGoogleLang('zh-Hans')).toBe('zh-CN');
     expect(toGoogleLang('zh-Hant')).toBe('zh-TW');
     expect(toGoogleLang('en')).toBe('en');
+    expect(toGoogleLang('es-ES')).toBe('es');
+    expect(toGoogleLang('es-419')).toBe('es');
+    expect(toGoogleLang('es-MX')).toBe('es');
+    expect(toDeepLLang('es-ES', 'source')).toBe('ES');
+    expect(toDeepLLang('es-ES', 'target')).toBe('ES');
+    expect(toDeepLLang('es-419', 'target')).toBe('ES-419');
+    expect(toDeepLLang('es-MX', 'source')).toBe('ES');
+    expect(toDeepLLang('es-US', 'target')).toBe('ES-419');
+    expect(languageName('es-ES')).toBe('スペイン語（スペイン）');
+    expect(languageName('es-419')).toBe('スペイン語（中南米）');
+    expect(languageName('es-MX')).toBe('スペイン語（中南米）');
     expect(toDeepLLang('en', 'source')).toBe('EN');
     expect(toDeepLLang('en', 'target')).toBe('EN-US');
     expect(toDeepLLang('en-GB', 'target')).toBe('EN-US');

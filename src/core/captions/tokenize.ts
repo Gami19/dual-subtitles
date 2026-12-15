@@ -29,6 +29,22 @@ function getSegmenter(lang: string): Intl.Segmenter | null {
   }
 }
 
+/** Strip Spanish inverted marks and trailing punctuation, then lowercase for the locale. */
+export function normalizeLookupWord(word: string, lang: string): string {
+  const stripped = word
+    .normalize('NFC')
+    .replace(/^[\s¿¡«»"'“”„]+/u, '')
+    .replace(/[\s¿¡?!.,;:…"'“”»]+$/u, '');
+  return stripped.toLocaleLowerCase(lookupLocale(lang));
+}
+
+function lookupLocale(lang: string): string {
+  const value = lang.toLowerCase();
+  if (value === 'es' || value.startsWith('es-')) return 'es';
+  const [base] = value.split('-');
+  return base || 'en';
+}
+
 /** Space-delimited fallback used when Intl.Segmenter is unavailable. */
 export function tokenizeFallback(text: string): Token[] {
   const tokens: Token[] = [];

@@ -1,5 +1,11 @@
 import { languageLabel } from '../../i18n/ja';
 import type { CaptionTrack } from '../types';
+import {
+  isSpanishCode,
+  spanishCodesMatch,
+  spanishRank,
+  spanishSelection,
+} from './spanish';
 
 export interface CaptionTrackChoice {
   track: CaptionTrack;
@@ -12,6 +18,9 @@ export interface CaptionTrackChoice {
 export function languageMatches(trackCode: string, wanted: string): boolean {
   if (!trackCode || !wanted) return false;
   if (trackCode.toLowerCase() === wanted.toLowerCase()) return true;
+  if (isSpanishCode(trackCode) || isSpanishCode(wanted)) {
+    return spanishCodesMatch(trackCode, wanted);
+  }
   return canonicalLang(trackCode) === canonicalLang(wanted);
 }
 
@@ -84,6 +93,16 @@ export function selectCaptionTrack(
 ): CaptionTrackChoice | null {
   if (tracks.length === 0) return null;
   const availableLanguageCodes = uniqueLanguageCodes(tracks);
+  const spanish = spanishSelection(sourceLang);
+  if (spanish) {
+    const picked = preferSpanish(tracks, spanish);
+    if (picked) {
+      return { track: picked, fallback: false, availableLanguageCodes };
+    }
+    const fallback = preferOriginal(tracks, targetLang);
+    if (!fallback) return null;
+    return { track: fallback, fallback: true, availableLanguageCodes };
+  }
   if (sourceLang.toLowerCase() !== 'auto') {
     const matches = tracks.filter((track) =>
       trackMatchesLanguage(track, sourceLang),
@@ -132,6 +151,26 @@ function preferOriginal(
   );
 }
 
+function preferSpanish(
+  tracks: readonly CaptionTrack[],
+  wanted: NonNullable<ReturnType<typeof spanishSelection>>,
+): CaptionTrack | null {
+  const ranked = tracks
+    .map((track) => ({
+      track,
+      rank: spanishRank(trackLanguageCode(track), wanted),
+    }))
+    .filter(
+      (item): item is { track: CaptionTrack; rank: number } =>
+        item.rank !== null,
+    );
+  ranked.sort((a, b) => {
+    if (a.rank !== b.rank) return a.rank - b.rank;
+    return Number(isAsrTrack(a.track)) - Number(isAsrTrack(b.track));
+  });
+  return ranked[0]?.track ?? null;
+}
+
 function preferManual(tracks: readonly CaptionTrack[]): CaptionTrack | null {
   if (tracks.length === 0) return null;
   return tracks.find((track) => !isAsrTrack(track)) ?? tracks[0] ?? null;
@@ -142,7 +181,7 @@ function uniqueLanguageCodes(tracks: readonly CaptionTrack[]): string[] {
   const codes: string[] = [];
   for (const track of tracks) {
     const code = trackLanguageCode(track);
-    const key = canonicalLang(code);
+    const key = isSpanishCode(code) ? code.toLowerCase() : canonicalLang(code);
     if (!key || seen.has(key)) continue;
     seen.add(key);
     codes.push(code);

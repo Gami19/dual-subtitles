@@ -197,12 +197,14 @@ function alignPunctuation(
     const leading = rest.slice(0, found.index);
     const punctuation = leading.replace(/\s+/g, '');
     const breakBefore = /\n/.test(leading);
-    if (punctuation && aligned.length > 0) {
+    const { closers, openers } = splitSpanishMarks(punctuation);
+    const text = openers + rest.slice(found.index, found.index + found.length);
+    if (closers && aligned.length > 0) {
       const previous = aligned.at(-1);
-      if (previous) previous.text += punctuation;
+      if (previous) previous.text += closers;
     }
     aligned.push({
-      text: rest.slice(found.index, found.index + found.length),
+      text,
       startMs: word.startMs,
       endMs: word.endMs,
       breakBefore,
@@ -216,6 +218,15 @@ function alignPunctuation(
     if (previous) previous.text += tail;
   }
   return aligned;
+}
+
+function splitSpanishMarks(punctuation: string): {
+  closers: string;
+  openers: string;
+} {
+  const match = /^([.!?。！？…"'“”»)\]]*)([¿¡«"“„(]*)$/u.exec(punctuation);
+  if (!match) return { closers: punctuation, openers: '' };
+  return { closers: match[1] ?? '', openers: match[2] ?? '' };
 }
 
 function locateWord(
@@ -338,15 +349,22 @@ function tokensOf(text: string): string[] {
   return decodeHtmlEntities(text)
     .replace(/\n+/g, ' ')
     .split(/\s+/)
-    .map((token) => token.trim())
+    .map((token) =>
+      token
+        .replace(/^[¿¡]+/u, '')
+        .replace(/[.,;:!?…]+$/u, '')
+        .trim(),
+    )
     .filter(Boolean);
 }
 
 function sameWord(left: string, right: string): boolean {
-  return (
-    left.normalize('NFKC').toLowerCase() ===
-    right.normalize('NFKC').toLowerCase()
-  );
+  return foldWord(left) === foldWord(right);
+}
+
+function foldWord(word: string): string {
+  const locale = /[ñáéíóúü¿¡]/iu.test(word) ? 'es' : 'en';
+  return word.normalize('NFC').toLocaleLowerCase(locale);
 }
 
 function isCjkText(text: string): boolean {

@@ -89,7 +89,9 @@ export const LANGUAGE_OPTIONS = [
   { code: 'zh-Hans', label: '中国語（簡体）' },
   { code: 'zh-Hant', label: '中国語（繁体）' },
   { code: 'ko', label: '韓国語' },
-  { code: 'es', label: 'スペイン語' },
+  { code: 'es', label: 'スペイン語（自動）' },
+  { code: 'es-ES', label: 'スペイン語（スペイン）' },
+  { code: 'es-419', label: 'スペイン語（中南米）' },
   { code: 'fr', label: 'フランス語' },
   { code: 'de', label: 'ドイツ語' },
   { code: 'pt', label: 'ポルトガル語' },
@@ -102,9 +104,16 @@ export const LANGUAGE_OPTIONS = [
 ] as const;
 
 export function languageLabel(code: string): string {
-  const exact = LANGUAGE_OPTIONS.find((item) => item.code === code);
+  const exact = LANGUAGE_OPTIONS.find(
+    (item) => item.code.toLowerCase() === code.toLowerCase(),
+  );
   if (exact) return exact.label;
-  const base = code.toLowerCase().split('-')[0] ?? code;
+  const value = code.toLowerCase();
+  if (value === 'es-mx' || value === 'es-us' || value.startsWith('es-')) {
+    if (value === 'es-es') return 'スペイン語（スペイン）';
+    return 'スペイン語（中南米）';
+  }
+  const base = value.split('-')[0] ?? code;
   return LANGUAGE_OPTIONS.find((item) => item.code === base)?.label ?? code;
 }
 

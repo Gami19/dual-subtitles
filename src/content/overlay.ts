@@ -1,4 +1,4 @@
-import { tokenize } from '../core/captions/tokenize';
+import { normalizeLookupWord, tokenize } from '../core/captions/tokenize';
 import type { Cue } from '../core/types';
 import { ja } from '../i18n/ja';
 import overlayCss from './overlay.css?inline';
@@ -211,10 +211,11 @@ export class SubtitleOverlay {
     )
       return;
     this.handlers.onPause();
+    const lookupWord = normalizeLookupWord(word, this.sourceLang) || word;
     const token = ++this.popupToken;
     const sentenceTranslation = this.activeTranslation ?? ja.translating;
     this.popupState = {
-      word,
+      word: lookupWord,
       sentence,
       sentenceTranslation,
       meaning: '',
@@ -232,7 +233,7 @@ export class SubtitleOverlay {
     this.placePopup(anchor);
 
     try {
-      const meaning = await this.handlers.onLookup(word, sentence);
+      const meaning = await this.handlers.onLookup(lookupWord, sentence);
       if (this.popupState?.token !== token) return;
       this.popupState.meaning = meaning;
       this.popupMeaning.textContent = meaning || ja.translateFailed;
