@@ -31,12 +31,20 @@ export type PunctuationProviderId =
 
 export type TranslateMode = 'sentence' | 'word';
 
+/** Which subtitle line is drawn first. */
+export type CaptionOrder = 'source-first' | 'target-first';
+
 export interface Settings {
   enabled: boolean;
   /** Caption language code, or "auto" to pick a track from the video. */
   sourceLang: string;
   targetLang: string;
   fontSize: number;
+  translationFontSize: number;
+  sentenceBreaks: boolean;
+  maxWidth: number;
+  backgroundOpacity: number;
+  captionOrder: CaptionOrder;
   engine: TranslationEngineId;
   deeplApiKey: string;
   openaiApiKey: string;
@@ -56,6 +64,11 @@ export interface PublicSettings {
   sourceLang: string;
   targetLang: string;
   fontSize: number;
+  translationFontSize: number;
+  sentenceBreaks: boolean;
+  maxWidth: number;
+  backgroundOpacity: number;
+  captionOrder: CaptionOrder;
   engine: TranslationEngineId;
   punctuateAsr: boolean;
   punctuationProvider: PunctuationProviderId;

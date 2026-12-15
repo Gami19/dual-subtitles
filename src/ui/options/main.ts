@@ -27,6 +27,25 @@ const targetSelect = document.querySelector<HTMLSelectElement>('#target-lang');
 const fontSizeInput = document.querySelector<HTMLInputElement>('#font-size');
 const fontSizeValue =
   document.querySelector<HTMLOutputElement>('#font-size-value');
+const translationFontSizeInput = document.querySelector<HTMLInputElement>(
+  '#translation-font-size',
+);
+const translationFontSizeValue = document.querySelector<HTMLOutputElement>(
+  '#translation-font-size-value',
+);
+const sentenceBreaksInput =
+  document.querySelector<HTMLInputElement>('#sentence-breaks');
+const maxWidthInput = document.querySelector<HTMLInputElement>('#max-width');
+const maxWidthValue =
+  document.querySelector<HTMLOutputElement>('#max-width-value');
+const backgroundOpacityInput = document.querySelector<HTMLInputElement>(
+  '#background-opacity',
+);
+const backgroundOpacityValue = document.querySelector<HTMLOutputElement>(
+  '#background-opacity-value',
+);
+const captionOrderSelect =
+  document.querySelector<HTMLSelectElement>('#caption-order');
 const deeplKey = document.querySelector<HTMLInputElement>('#deepl-key');
 const openaiKey = document.querySelector<HTMLInputElement>('#openai-key');
 const openaiModel = document.querySelector<HTMLInputElement>('#openai-model');
@@ -153,6 +172,19 @@ function applyForm(settings: Settings): void {
   if (targetSelect) targetSelect.value = settings.targetLang;
   if (fontSizeInput) fontSizeInput.value = String(settings.fontSize);
   if (fontSizeValue) fontSizeValue.textContent = String(settings.fontSize);
+  if (translationFontSizeInput)
+    translationFontSizeInput.value = String(settings.translationFontSize);
+  if (translationFontSizeValue)
+    translationFontSizeValue.textContent = String(settings.translationFontSize);
+  if (sentenceBreaksInput)
+    sentenceBreaksInput.checked = settings.sentenceBreaks;
+  if (maxWidthInput) maxWidthInput.value = String(settings.maxWidth);
+  if (maxWidthValue) maxWidthValue.textContent = String(settings.maxWidth);
+  if (backgroundOpacityInput)
+    backgroundOpacityInput.value = String(settings.backgroundOpacity);
+  if (backgroundOpacityValue)
+    backgroundOpacityValue.textContent = String(settings.backgroundOpacity);
+  if (captionOrderSelect) captionOrderSelect.value = settings.captionOrder;
   if (deeplKey) deeplKey.value = settings.deeplApiKey;
   if (openaiKey) openaiKey.value = settings.openaiApiKey;
   if (openaiModel) openaiModel.value = settings.openaiModel;
@@ -178,6 +210,11 @@ function readForm(): Settings {
     sourceLang: sourceSelect?.value,
     targetLang: targetSelect?.value,
     fontSize: Number(fontSizeInput?.value),
+    translationFontSize: Number(translationFontSizeInput?.value),
+    sentenceBreaks: sentenceBreaksInput?.checked ?? true,
+    maxWidth: Number(maxWidthInput?.value),
+    backgroundOpacity: Number(backgroundOpacityInput?.value),
+    captionOrder: captionOrderSelect?.value,
     engine: selectedEngine(),
     deeplApiKey: deeplKey?.value ?? '',
     openaiApiKey: openaiKey?.value ?? '',
@@ -211,6 +248,18 @@ if (targetSelect) fillLanguages(targetSelect, false);
 fontSizeInput?.addEventListener('input', () => {
   if (fontSizeValue && fontSizeInput)
     fontSizeValue.textContent = fontSizeInput.value;
+});
+translationFontSizeInput?.addEventListener('input', () => {
+  if (translationFontSizeValue && translationFontSizeInput)
+    translationFontSizeValue.textContent = translationFontSizeInput.value;
+});
+maxWidthInput?.addEventListener('input', () => {
+  if (maxWidthValue && maxWidthInput)
+    maxWidthValue.textContent = maxWidthInput.value;
+});
+backgroundOpacityInput?.addEventListener('input', () => {
+  if (backgroundOpacityValue && backgroundOpacityInput)
+    backgroundOpacityValue.textContent = backgroundOpacityInput.value;
 });
 
 document

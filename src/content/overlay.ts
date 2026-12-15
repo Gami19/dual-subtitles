@@ -1,3 +1,4 @@
+import { splitCueText } from '../core/captions/segment';
 import { normalizeLookupWord, tokenize } from '../core/captions/tokenize';
 import type { Cue } from '../core/types';
 import { ja } from '../i18n/ja';
@@ -8,6 +9,17 @@ export interface WordSavePayload {
   meaning: string;
   sentence: string;
   sentenceTranslation: string;
+}
+
+export interface SubtitleStyle {
+  sourceLang: string;
+  targetLang: string;
+  sourceFontSize: number;
+  targetFontSize: number;
+  maxWidth: number;
+  backgroundOpacity: number;
+  sentenceBreaks: boolean;
+  sourceFirst: boolean;
 }
 
 export interface OverlayHandlers {
@@ -38,6 +50,9 @@ export class SubtitleOverlay {
   private popupSentenceTr: HTMLElement | null = null;
   private saveButton: HTMLButtonElement | null = null;
   private sourceLang = 'en';
+  private sentenceBreaks = true;
+  private subs: HTMLDivElement | null = null;
+  private renderedTranslation = '';
   private statusMessage: string | null = null;
   private noticeMessage: string | null = null;
   private adMode = false;
@@ -64,16 +79,14 @@ export class SubtitleOverlay {
 
   constructor(private readonly handlers: OverlayHandlers) {}
 
-  mount(container: HTMLElement, fontSize: number, sourceLang: string): void {
+  mount(container: HTMLElement, style: SubtitleStyle): void {
     this.unmount();
-    this.sourceLang = sourceLang;
     const host = document.createElement('div');
     host.id = 'dualsubs-root';
     host.dataset.testid = 'dualsubs-root';
-    host.style.setProperty('--dualsubs-font', `${fontSize}px`);
     const shadow = host.attachShadow({ mode: 'open' });
-    const style = document.createElement('style');
-    style.textContent = overlayCss;
+    const sheet = document.createElement('style');
+    sheet.textContent = overlayCss;
 
     const subs = document.createElement('div');
     subs.className = 'subs';
@@ -95,17 +108,43 @@ export class SubtitleOverlay {
     subs.append(notice, original, translation, status);
 
     const popup = this.buildPopup();
-    shadow.append(style, subs, popup);
+    shadow.append(sheet, subs, popup);
     container.append(host);
 
     this.host = host;
+    this.subs = subs;
     this.original = original;
     this.translation = translation;
     this.status = status;
     this.notice = notice;
+    this.applyStyle(style);
     document.addEventListener('keydown', this.onKeyDown);
     document.addEventListener('pointerdown', this.onPointerDown, true);
     this.renderVisibility();
+  }
+
+  applyStyle(style: SubtitleStyle): void {
+    this.sourceLang = style.sourceLang;
+    this.sentenceBreaks = style.sentenceBreaks;
+    const alpha = Math.min(
+      0.92,
+      Math.max(0.4, 1 - style.backgroundOpacity / 100),
+    );
+    this.host?.style.setProperty(
+      '--dualsubs-font',
+      `${style.sourceFontSize}px`,
+    );
+    this.host?.style.setProperty(
+      '--dualsubs-font-tr',
+      `${style.targetFontSize}px`,
+    );
+    this.host?.style.setProperty('--dualsubs-max-width', `${style.maxWidth}%`);
+    this.host?.style.setProperty('--dualsubs-bg-alpha', alpha.toFixed(2));
+    this.subs?.classList.toggle('target-first', !style.sourceFirst);
+    if (this.original) this.original.lang = style.sourceLang || 'en';
+    if (this.translation) this.translation.lang = style.targetLang || 'ja';
+    this.renderedCueId = null;
+    this.renderedTranslation = '';
   }
 
   unmount(): void {
@@ -113,6 +152,7 @@ export class SubtitleOverlay {
     document.removeEventListener('pointerdown', this.onPointerDown, true);
     this.host?.remove();
     this.host = null;
+    this.subs = null;
     this.original = null;
     this.translation = null;
     this.status = null;
@@ -128,6 +168,7 @@ export class SubtitleOverlay {
 
   setSourceLang(sourceLang: string): void {
     this.sourceLang = sourceLang;
+    if (this.original) this.original.lang = sourceLang || 'en';
   }
 
   setNotice(message: string | null): void {
@@ -156,29 +197,58 @@ export class SubtitleOverlay {
     if (this.statusMessage) return;
     if (!cue) {
       this.renderedCueId = null;
+      this.renderedTranslation = '';
       this.activeTranslation = null;
       this.original.replaceChildren();
-      this.translation.textContent = '';
+      this.translation.replaceChildren();
       this.renderVisibility();
       return;
     }
     if (this.renderedCueId !== cue.id) {
       this.renderWords(cue.text);
       this.renderedCueId = cue.id;
+      this.renderedTranslation = '';
     }
     this.activeTranslation = translation;
     const nextText = translation ?? ja.translating;
-    if (this.translation.textContent !== nextText)
-      this.translation.textContent = nextText;
+    if (this.renderedTranslation !== nextText) {
+      this.renderTranslation(nextText);
+      this.renderedTranslation = nextText;
+    }
     this.renderVisibility();
+  }
+
+  private renderTranslation(text: string): void {
+    if (!this.translation) return;
+    const lines =
+      this.sentenceBreaks && text !== ja.translating
+        ? text.split('\n').filter((line) => line.trim())
+        : [text];
+    this.translation.replaceChildren();
+    for (const line of lines.length > 0 ? lines : [text]) {
+      const block = document.createElement('div');
+      block.className = 'sentence';
+      block.textContent = line;
+      this.translation.append(block);
+    }
   }
 
   private renderWords(sentence: string): void {
     if (!this.original) return;
+    const lines = this.sentenceBreaks ? splitCueText(sentence) : [sentence];
     this.original.replaceChildren();
+    for (const line of lines.length > 0 ? lines : [sentence]) {
+      const block = document.createElement('div');
+      block.className = 'sentence';
+      this.fillWords(block, line);
+      this.original.append(block);
+    }
+  }
+
+  private fillWords(block: HTMLElement, sentence: string): void {
     for (const token of tokenize(sentence, this.sourceLang)) {
       if (!token.isWord) {
-        this.original.append(document.createTextNode(token.text));
+        block.append(document.createTextNode(token.text));
         continue;
       }
       const button = document.createElement('button');
@@ -193,7 +263,7 @@ export class SubtitleOverlay {
         event.stopPropagation();
         void this.openPopup(token.text, sentence, button);
       });
-      this.original.append(button);
+      block.append(button);
     }
   }
 

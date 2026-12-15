@@ -1,3 +1,4 @@
+import { splitCueText } from '../core/captions/segment';
 import { findActiveCue } from '../core/captions/sync';
 import {
   isExtensionContextAlive,
@@ -18,7 +19,7 @@ import { dualsubsLog } from '../platforms/youtube/log';
 import { canonicalWatchUrl } from '../platforms/youtube/url';
 import { loadSettings } from '../storage/settings-store';
 import { addWord } from '../storage/words-store';
-import { SubtitleOverlay } from './overlay';
+import { SubtitleOverlay, type SubtitleStyle } from './overlay';
 import { bindPlayback } from './playback';
 import { punctuateAsrWords } from './punctuate-client';
 import { requestTranslations } from './translate-client';
@@ -33,6 +34,7 @@ export function startPlatform(platform: Platform): void {
   let translations = new Map<string, string>();
   let trackLang = 'en';
   let targetLang = 'ja';
+  let sentenceBreaks = true;
   let videoId = '';
   let video: HTMLVideoElement | null = null;
   let lastTimeMs = 0;
@@ -152,7 +154,7 @@ export function startPlatform(platform: Platform): void {
             platform.hideNativeSubtitles(false);
             return;
           }
-          overlay.mount(container, settings.fontSize, trackLang);
+          overlay.mount(container, subtitleStyle(settings, trackLang));
           dualsubsLog('captions unavailable', result.reason, result.message);
           overlay.setNotice(null);
           overlay.setStatus(result.message);
@@ -187,7 +189,8 @@ export function startPlatform(platform: Platform): void {
           return;
         }
         trackLang = result.languageCode;
-        overlay.mount(container, settings.fontSize, trackLang);
+        sentenceBreaks = settings.sentenceBreaks;
+        overlay.mount(container, subtitleStyle(settings, trackLang));
         overlay.setNotice(result.notice ?? null);
         overlay.setStatus(null);
         platform.hideNativeSubtitles(true);
@@ -198,6 +201,7 @@ export function startPlatform(platform: Platform): void {
           translations,
           trackLang,
           settings.targetLang,
+          sentenceBreaks,
           lastTimeMs,
           () => token === session,
           paint,
@@ -301,39 +305,83 @@ export function startPlatform(platform: Platform): void {
   boot();
 }
 
+function subtitleStyle(
+  settings: {
+    targetLang: string;
+    fontSize: number;
+    translationFontSize: number;
+    maxWidth: number;
+    backgroundOpacity: number;
+    sentenceBreaks: boolean;
+    captionOrder: 'source-first' | 'target-first';
+  },
+  sourceLang: string,
+): SubtitleStyle {
+  return {
+    sourceLang,
+    targetLang: settings.targetLang,
+    sourceFontSize: settings.fontSize,
+    targetFontSize: settings.translationFontSize,
+    maxWidth: settings.maxWidth,
+    backgroundOpacity: settings.backgroundOpacity,
+    sentenceBreaks: settings.sentenceBreaks,
+    sourceFirst: settings.captionOrder !== 'target-first',
+  };
+}
+
 async function translateCues(
   cues: readonly Cue[],
   translations: Map<string, string>,
   sourceLang: string,
   targetLang: string,
+  sentenceBreaks: boolean,
   timeMs: number,
   alive: () => boolean,
   paint: () => void,
 ): Promise<void> {
-  const start = Math.max(
+  const lines = cues.flatMap((cue) => {
+    const parts = sentenceBreaks ? splitCueText(cue.text) : [cue.text];
+    const usable = parts.length > 0 ? parts : [cue.text];
+    return usable.map((text) => ({ cueId: cue.id, text }));
+  });
+  const startCue = Math.max(
     0,
     cues.findIndex((cue) => cue.startMs <= timeMs && timeMs < cue.endMs),
   );
-  const ordered = [...cues.slice(start), ...cues.slice(0, start)];
+  const startId = cues[startCue]?.id;
+  const startLine = Math.max(
+    0,
+    lines.findIndex((line) => line.cueId === startId),
+  );
+  const ordered = [...lines.slice(startLine), ...lines.slice(0, startLine)];
+  const buckets = new Map<string, string[]>();
   for (let index = 0; index < ordered.length; index += CHUNK_SIZE) {
     if (!alive()) return;
     const slice = ordered.slice(index, index + CHUNK_SIZE);
     try {
       const response = await requestTranslations({
-        texts: slice.map((cue) => cue.text),
+        texts: slice.map((line) => line.text),
         sourceLang,
         targetLang,
         mode: 'sentence',
       });
       if (!alive()) return;
-      slice.forEach((cue, cueIndex) => {
-        const error = response.errors[cueIndex];
-        const text = response.translations[cueIndex];
-        translations.set(cue.id, error || !text ? ja.translateFailed : text);
+      slice.forEach((line, lineIndex) => {
+        const error = response.errors[lineIndex];
+        const text = response.translations[lineIndex];
+        const bucket = buckets.get(line.cueId) ?? [];
+        bucket.push(error || !text ? ja.translateFailed : text);
+        buckets.set(line.cueId, bucket);
+        translations.set(line.cueId, bucket.join('\n'));
       });
     } catch {
       if (!alive()) return;
-      for (const cue of slice) translations.set(cue.id, ja.translateFailed);
+      for (const line of slice) {
+        const bucket = buckets.get(line.cueId) ?? [];
+        bucket.push(ja.translateFailed);
+        buckets.set(line.cueId, bucket);
+        translations.set(line.cueId, bucket.join('\n'));
+      }
     }
     paint();
   }

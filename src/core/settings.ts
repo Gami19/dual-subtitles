@@ -1,4 +1,5 @@
 import type {
+  CaptionOrder,
   PublicSettings,
   PunctuationProviderId,
   Settings,
@@ -7,12 +8,20 @@ import type {
 
 export const FONT_SIZE_MIN = 12;
 export const FONT_SIZE_MAX = 40;
+export const MAX_WIDTH_MIN = 50;
+export const MAX_WIDTH_MAX = 100;
+export const OPACITY_MAX = 60;
 
 export const DEFAULT_SETTINGS: Settings = {
   enabled: true,
   sourceLang: 'en',
   targetLang: 'ja',
   fontSize: 20,
+  translationFontSize: 18,
+  sentenceBreaks: true,
+  maxWidth: 80,
+  backgroundOpacity: 22,
+  captionOrder: 'source-first',
   engine: 'google',
   deeplApiKey: '',
   openaiApiKey: '',
@@ -65,6 +74,26 @@ export function normalizeSettings(input: unknown): Settings {
       FONT_SIZE_MIN,
       FONT_SIZE_MAX,
     ),
+    translationFontSize: clamp(
+      numberOr(
+        raw.translationFontSize,
+        Math.round(numberOr(raw.fontSize, DEFAULT_SETTINGS.fontSize) * 0.9),
+      ),
+      FONT_SIZE_MIN,
+      FONT_SIZE_MAX,
+    ),
+    sentenceBreaks: raw.sentenceBreaks !== false,
+    maxWidth: clamp(
+      numberOr(raw.maxWidth, DEFAULT_SETTINGS.maxWidth),
+      MAX_WIDTH_MIN,
+      MAX_WIDTH_MAX,
+    ),
+    backgroundOpacity: clamp(
+      numberOr(raw.backgroundOpacity, DEFAULT_SETTINGS.backgroundOpacity),
+      0,
+      OPACITY_MAX,
+    ),
+    captionOrder: captionOrder(raw.captionOrder),
     engine,
     deeplApiKey:
       typeof raw.deeplApiKey === 'string' ? raw.deeplApiKey.trim() : '',
@@ -97,6 +126,11 @@ export function toPublicSettings(settings: Settings): PublicSettings {
     sourceLang: settings.sourceLang,
     targetLang: settings.targetLang,
     fontSize: settings.fontSize,
+    translationFontSize: settings.translationFontSize,
+    sentenceBreaks: settings.sentenceBreaks,
+    maxWidth: settings.maxWidth,
+    backgroundOpacity: settings.backgroundOpacity,
+    captionOrder: settings.captionOrder,
     engine: settings.engine,
     punctuateAsr: settings.punctuateAsr,
     punctuationProvider: settings.punctuationProvider,
@@ -149,6 +183,10 @@ function cleanLang(
   if (allowAuto && trimmed.toLowerCase() === 'auto') return 'auto';
   if (!/^[A-Za-z]{2,3}(-[A-Za-z0-9]+)*$/.test(trimmed)) return fallback;
   return trimmed;
+}
+
+function captionOrder(value: unknown): CaptionOrder {
+  return value === 'target-first' ? 'target-first' : 'source-first';
 }
 
 function numberOr(value: unknown, fallback: number): number {

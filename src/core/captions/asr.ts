@@ -1,13 +1,14 @@
 import type { Cue, TimedWord } from '../types';
 import type { Json3Event, Json3Transcript } from './parse';
 import { decodeHtmlEntities, parseTranscript } from './parse';
+import { segmentTimedWords } from './segment';
 
 export const ASR_PAUSE_MS = 600;
 export const ASR_HARD_PAUSE_MS = 1200;
 export const ASR_MIN_WORDS = 3;
 export const ASR_MAX_WORDS = 18;
-export const ASR_MAX_CHARS = 90;
-export const ASR_MAX_DURATION_MS = 7000;
+export const ASR_MAX_CHARS = 84;
+export const ASR_MAX_DURATION_MS = 5000;
 /** A word lasts at most this long, so a following silence stays visible as a pause. */
 export const ASR_WORD_SPAN_MS = 450;
 const ROLLING_TIME_MS = 2500;
@@ -47,35 +48,18 @@ export function extractTimedWords(payload: string): TimedWord[] {
   return assignEnds(accepted);
 }
 
-/** Group timed words on silences, without letting a cue grow without bound. */
+/** Group timed words on pauses, sentence starts, and a two-line length cap. */
 export function segmentAsrWords(words: readonly TimedWord[]): Cue[] {
-  const groups: TimedWord[][] = [];
-  let current: TimedWord[] = [];
-  const flush = () => {
-    if (current.length === 0) return;
-    groups.push(current);
-    current = [];
-  };
-
-  for (const word of words) {
-    const previous = current.at(-1);
-    if (previous) {
-      const pause = Math.max(0, word.startMs - previous.endMs);
-      const duration = word.endMs - (current[0]?.startMs ?? word.startMs);
-      const chars = joinTimedWords(current).length + word.text.length + 1;
-      const hardPause = pause >= ASR_HARD_PAUSE_MS;
-      const softPause =
-        pause >= ASR_PAUSE_MS && current.length >= ASR_MIN_WORDS;
-      const tooLong =
-        current.length >= ASR_MAX_WORDS ||
-        chars > ASR_MAX_CHARS ||
-        duration > ASR_MAX_DURATION_MS;
-      if (hardPause || softPause || tooLong) flush();
-    }
-    current.push(word);
-  }
-  flush();
-  return reindexCues(groups.map((group) => cueFromWords(group)));
+  return reindexCues(
+    segmentTimedWords(words, joinTimedWords, {
+      maxChars: ASR_MAX_CHARS,
+      maxDurationMs: ASR_MAX_DURATION_MS,
+      maxWords: ASR_MAX_WORDS,
+      hardPauseMs: ASR_HARD_PAUSE_MS,
+      softPauseMs: ASR_PAUSE_MS,
+      minWordsForSoftPause: ASR_MIN_WORDS,
+    }).map((group) => cueFromWords(group)),
+  );
 }
 
 export function joinTimedWords(words: readonly TimedWord[]): string {
@@ -103,7 +87,12 @@ export function mapPunctuationToCues(
     current = [];
   };
   for (const word of aligned) {
-    if (word.breakBefore && current.length > 0) flush();
+    if (
+      current.length > 0 &&
+      (word.breakBefore || /^[¿¡]/u.test(word.text.trim()))
+    ) {
+      flush();
+    }
     const previous = current.at(-1);
     if (previous) {
       const duration = word.endMs - (current[0]?.startMs ?? word.startMs);

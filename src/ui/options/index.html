@@ -31,11 +31,43 @@
             <select id="target-lang"></select>
           </label>
           <label class="field">
-            文字サイズ
+            原文の文字サイズ
             <span class="range">
               <input id="font-size" type="range" min="12" max="40" step="1" />
               <output id="font-size-value" for="font-size">20</output>
             </span>
+          </label>
+          <label class="field">
+            訳文の文字サイズ
+            <span class="range">
+              <input id="translation-font-size" type="range" min="12" max="40" step="1" />
+              <output id="translation-font-size-value" for="translation-font-size">18</output>
+            </span>
+          </label>
+          <label class="field inline">
+            <input id="sentence-breaks" type="checkbox" checked />
+            文ごとに改行
+          </label>
+          <label class="field">
+            最大幅（プレイヤーに対する割合）
+            <span class="range">
+              <input id="max-width" type="range" min="50" max="100" step="1" />
+              <output id="max-width-value" for="max-width">80</output>
+            </span>
+          </label>
+          <label class="field">
+            背景の透明度
+            <span class="range">
+              <input id="background-opacity" type="range" min="0" max="60" step="1" />
+              <output id="background-opacity-value" for="background-opacity">22</output>
+            </span>
+          </label>
+          <label class="field">
+            字幕の順番
+            <select id="caption-order">
+              <option value="source-first">原文が上</option>
+              <option value="target-first">訳文が上</option>
+            </select>
           </label>
         </section>
 
