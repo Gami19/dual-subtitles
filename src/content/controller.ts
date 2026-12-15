@@ -1,3 +1,4 @@
+import { sleep } from '../core/async';
 import { splitCueText } from '../core/captions/segment';
 import { findActiveCue } from '../core/captions/sync';
 import {
@@ -7,6 +8,13 @@ import {
   onExtensionContextInvalidated,
 } from '../core/extension-context';
 import { toPublicSettings } from '../core/settings';
+import {
+  cueLines,
+  orderPrefetch,
+  PREFETCH_BACKGROUND_BATCH,
+  PREFETCH_BACKGROUND_GAP_MS,
+  PREFETCH_BATCH,
+} from '../core/translate/prefetch';
 import type { Cue } from '../core/types';
 import { createSavedWord } from '../core/words';
 import { ja } from '../i18n/ja';
@@ -15,7 +23,7 @@ import {
   closeYouTubeCaptionBridge,
   postYouTubePresence,
 } from '../platforms/youtube/bridge';
-import { dualsubsLog } from '../platforms/youtube/log';
+import { dualsubsDebug, dualsubsLog } from '../platforms/youtube/log';
 import { canonicalWatchUrl } from '../platforms/youtube/url';
 import { loadSettings } from '../storage/settings-store';
 import { addWord } from '../storage/words-store';
@@ -23,8 +31,6 @@ import { SubtitleOverlay, type SubtitleStyle } from './overlay';
 import { bindPlayback } from './playback';
 import { punctuateAsrWords } from './punctuate-client';
 import { requestTranslations } from './translate-client';
-
-const CHUNK_SIZE = 24;
 
 export function startPlatform(platform: Platform): void {
   platform.ensurePageStyle();
@@ -171,21 +177,6 @@ export function startPlatform(platform: Platform): void {
         );
 
         cues = result.cues;
-        if (
-          result.trackKind === 'asr' &&
-          settings.punctuateAsr &&
-          result.timedWords &&
-          result.timedWords.length > 0
-        ) {
-          const refined = await punctuateAsrWords(result.timedWords);
-          if (token !== session) return;
-          if (refined) {
-            cues = refined;
-            dualsubsLog('asr punctuation applied', `${cues.length} cues`);
-          } else {
-            dualsubsLog('asr punctuation fell back to pause segmentation');
-          }
-        }
         if (token !== session || cues.length === 0) {
           overlay.unmount();
           platform.hideNativeSubtitles(false);
@@ -193,22 +184,49 @@ export function startPlatform(platform: Platform): void {
         }
         trackLang = result.languageCode;
         sentenceBreaks = settings.sentenceBreaks;
+        const memory = new Map<string, string>();
+        const publish = () => {
+          for (const cue of cues) {
+            const text = rememberedCue(cue, sentenceBreaks, memory);
+            if (text) translations.set(cue.id, text);
+            else translations.delete(cue.id);
+          }
+          paint();
+        };
         overlay.mount(container, subtitleStyle(settings, trackLang));
         overlay.setNotice(result.notice ?? null);
         overlay.setStatus(null);
         platform.hideNativeSubtitles(true);
         lastTimeMs = nextVideo.currentTime * 1000;
-        paint();
-        void translateCues(
-          cues,
-          translations,
-          trackLang,
-          settings.targetLang,
-          sentenceBreaks,
-          lastTimeMs,
-          () => token === session,
-          paint,
-        );
+        publish();
+        void prefetchTranslations({
+          getCues: () => cues,
+          getTimeMs: () => (video ? video.currentTime * 1000 : lastTimeMs),
+          getRate: () => video?.playbackRate || 1,
+          sentenceBreaks: () => sentenceBreaks,
+          memory,
+          sourceLang: trackLang,
+          targetLang: settings.targetLang,
+          alive: () => token === session,
+          onUpdate: publish,
+        });
+        if (
+          result.trackKind === 'asr' &&
+          settings.punctuateAsr &&
+          result.timedWords &&
+          result.timedWords.length > 0
+        ) {
+          void punctuateAsrWords(result.timedWords).then((refined) => {
+            if (token !== session) return;
+            if (refined) {
+              cues = refined;
+              dualsubsLog('asr punctuation applied', `${cues.length} cues`);
+              publish();
+            } else {
+              dualsubsLog('asr punctuation fell back to pause segmentation');
+            }
+          });
+        }
 
         stopClock = bindPlayback(nextVideo, (timeMs) => {
           if (token !== session) return;
@@ -332,61 +350,74 @@ function subtitleStyle(
   };
 }
 
-async function translateCues(
-  cues: readonly Cue[],
-  translations: Map<string, string>,
-  sourceLang: string,
-  targetLang: string,
+function rememberedCue(
+  cue: Cue,
   sentenceBreaks: boolean,
-  timeMs: number,
-  alive: () => boolean,
-  paint: () => void,
-): Promise<void> {
-  const lines = cues.flatMap((cue) => {
-    const parts = sentenceBreaks ? splitCueText(cue.text) : [cue.text];
-    const usable = parts.length > 0 ? parts : [cue.text];
-    return usable.map((text) => ({ cueId: cue.id, text }));
-  });
-  const startCue = Math.max(
-    0,
-    cues.findIndex((cue) => cue.startMs <= timeMs && timeMs < cue.endMs),
-  );
-  const startId = cues[startCue]?.id;
-  const startLine = Math.max(
-    0,
-    lines.findIndex((line) => line.cueId === startId),
-  );
-  const ordered = [...lines.slice(startLine), ...lines.slice(0, startLine)];
-  const buckets = new Map<string, string[]>();
-  for (let index = 0; index < ordered.length; index += CHUNK_SIZE) {
-    if (!alive()) return;
-    const slice = ordered.slice(index, index + CHUNK_SIZE);
+  memory: ReadonlyMap<string, string>,
+): string | null {
+  const parts = sentenceBreaks ? splitCueText(cue.text) : [cue.text];
+  const usable = parts.length > 0 ? parts : [cue.text];
+  if (usable.some((part) => !memory.has(part))) return null;
+  return usable.map((part) => memory.get(part) ?? '').join('\n');
+}
+
+async function prefetchTranslations(input: {
+  getCues: () => readonly Cue[];
+  getTimeMs: () => number;
+  getRate: () => number;
+  sentenceBreaks: () => boolean;
+  memory: Map<string, string>;
+  sourceLang: string;
+  targetLang: string;
+  alive: () => boolean;
+  onUpdate: () => void;
+}): Promise<void> {
+  const failed = new Set<string>();
+  while (input.alive()) {
+    const breaks = input.sentenceBreaks();
+    const lines = cueLines(input.getCues(), breaks).filter(
+      (line) => !input.memory.has(line.text) && !failed.has(line.text),
+    );
+    if (lines.length === 0) return;
+    const timeMs = input.getTimeMs();
+    const rate = input.getRate();
+    const { ahead, later } = orderPrefetch(lines, timeMs, rate);
+    const urgent = ahead.length > 0;
+    const batch = (urgent ? ahead : later).slice(
+      0,
+      urgent ? PREFETCH_BATCH : PREFETCH_BACKGROUND_BATCH,
+    );
+    if (batch.length === 0) return;
     try {
       const response = await requestTranslations({
-        texts: slice.map((line) => line.text),
-        sourceLang,
-        targetLang,
+        texts: batch.map((line) => line.text),
+        sourceLang: input.sourceLang,
+        targetLang: input.targetLang,
         mode: 'sentence',
       });
-      if (!alive()) return;
-      slice.forEach((line, lineIndex) => {
-        const error = response.errors[lineIndex];
-        const text = response.translations[lineIndex];
-        const bucket = buckets.get(line.cueId) ?? [];
-        bucket.push(error || !text ? ja.translateFailed : text);
-        buckets.set(line.cueId, bucket);
-        translations.set(line.cueId, bucket.join('\n'));
+      if (!input.alive()) return;
+      batch.forEach((line, index) => {
+        const error = response.errors[index];
+        const text = response.translations[index];
+        if (!error && text) input.memory.set(line.text, text);
+        else failed.add(line.text);
       });
     } catch {
-      if (!alive()) return;
-      for (const line of slice) {
-        const bucket = buckets.get(line.cueId) ?? [];
-        bucket.push(ja.translateFailed);
-        buckets.set(line.cueId, bucket);
-        translations.set(line.cueId, bucket.join('\n'));
-      }
+      if (!input.alive()) return;
+      for (const line of batch) failed.add(line.text);
     }
-    paint();
+    input.onUpdate();
+    const all = cueLines(input.getCues(), breaks);
+    const done = all.filter((line) => input.memory.has(line.text)).length;
+    dualsubsDebug(
+      'prefetch',
+      `${done}/${all.length}`,
+      `ahead ${ahead.length}`,
+      `batch ${batch.length}`,
+      `t=${Math.round(timeMs)}`,
+      `rate=${rate}`,
+    );
+    if (!urgent) await sleep(PREFETCH_BACKGROUND_GAP_MS);
   }
 }
 

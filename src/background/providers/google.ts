@@ -1,4 +1,5 @@
 import { sleep } from '../../core/async';
+import { packDelimited, unpackDelimited } from '../../core/translate/align';
 import { toGoogleLang } from '../../core/translate/languages';
 import {
   formatWordMeaning,
@@ -32,4 +33,32 @@ export async function translateWithGoogle(
   if (!parsed.text) throw new Error('翻訳結果が空です');
   await sleep(40);
   return parsed.text;
+}
+
+/** One request for several sentences. Null when the delimiter did not survive. */
+export async function translateGoogleSentences(
+  texts: readonly string[],
+  sourceLang: string,
+  targetLang: string,
+): Promise<string[] | null> {
+  if (texts.length === 0) return [];
+  if (texts.length === 1) {
+    const only = texts[0];
+    if (!only) return [];
+    return [
+      await translateWithGoogle({
+        text: only,
+        sourceLang,
+        targetLang,
+        mode: 'sentence',
+      }),
+    ];
+  }
+  const translated = await translateWithGoogle({
+    text: packDelimited(texts),
+    sourceLang,
+    targetLang,
+    mode: 'sentence',
+  });
+  return unpackDelimited(translated, texts.length);
 }

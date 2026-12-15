@@ -2,7 +2,7 @@
 
 YouTube の英語とスペイン語を、訳と一緒に見ながら単語を調べる Chrome 拡張です。
 
-[![version](https://img.shields.io/badge/version-0.4.3-c9842a)](https://github.com/Gami19/dual-subtitles/releases)
+[![version](https://img.shields.io/badge/version-0.4.4-c9842a)](https://github.com/Gami19/dual-subtitles/releases)
 [![Chrome](https://img.shields.io/badge/Chrome-Manifest%20V3-1f6f62)](https://github.com/Gami19/dual-subtitles)
 [![license](https://img.shields.io/badge/license-MIT-5e6876)](LICENSE)
 
@@ -44,7 +44,7 @@ YouTube の英語とスペイン語を、訳と一緒に見ながら単語を調
 
 ![インストールの4ステップ](docs/images/install-steps.png)
 
-1. [Releases](https://github.com/Gami19/dual-subtitles/releases) から `dual-subtitles-v0.4.3.zip` をダウンロードして展開します。展開したフォルダの直下に `manifest.json` があります。ソースから作る場合は [開発者向けの手順](docs/DEVELOPMENT.md) で `npm run build` し、できた `dist` フォルダを使います。
+1. [Releases](https://github.com/Gami19/dual-subtitles/releases) から `dual-subtitles-v0.4.4.zip` をダウンロードして展開します。展開したフォルダの直下に `manifest.json` があります。ソースから作る場合は [開発者向けの手順](docs/DEVELOPMENT.md) で `npm run build` し、できた `dist` フォルダを使います。
 2. Chrome のアドレスバーに `chrome://extensions` と入力します。
 3. 右上の「デベロッパー モード」をオンにします。
 4. 「パッケージ化されていない拡張機能を読み込む」を押し、展開したフォルダを選びます。

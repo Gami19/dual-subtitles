@@ -1,5 +1,6 @@
 import { parseModelPunctuation } from '../../core/punctuation/parse-response';
 import { PUNCTUATION_SYSTEM_PROMPT } from '../../core/punctuation/prompt';
+import { packJsonList, unpackJsonList } from '../../core/translate/align';
 import { languageName } from '../../core/translate/languages';
 import type { Settings, TranslationRequest } from '../../core/types';
 
@@ -26,6 +27,26 @@ export async function translateWithOpenAI(
       : `${languageName(request.sourceLang)}から${languageName(request.targetLang)}へ翻訳:\n${request.text}`;
 
   return complete(settings, system, user, 400);
+}
+
+/** One chat completion for several sentences, as a JSON array. */
+export async function translateOpenAISentences(
+  texts: readonly string[],
+  sourceLang: string,
+  targetLang: string,
+  settings: Settings,
+): Promise<string[] | null> {
+  if (texts.length === 0) return [];
+  const system = [
+    'You translate subtitles.',
+    `Source language: ${languageName(sourceLang)}.`,
+    `Target language: ${languageName(targetLang)}.`,
+    'Reply with a JSON array of strings.',
+    'The array length and order must match the input.',
+    'Do not add notes.',
+  ].join(' ');
+  const raw = await complete(settings, system, packJsonList(texts), 1200);
+  return unpackJsonList(raw, texts.length);
 }
 
 /** Restore punctuation without translating or changing the words. */

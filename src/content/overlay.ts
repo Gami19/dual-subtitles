@@ -209,21 +209,28 @@ export class SubtitleOverlay {
       this.renderedCueId = cue.id;
       this.renderedTranslation = '';
     }
+    if (!translation) {
+      this.activeTranslation = null;
+      if (this.renderedTranslation) {
+        this.renderedTranslation = '';
+        this.translation.replaceChildren();
+      }
+      this.renderVisibility();
+      return;
+    }
     this.activeTranslation = translation;
-    const nextText = translation ?? ja.translating;
-    if (this.renderedTranslation !== nextText) {
-      this.renderTranslation(nextText);
-      this.renderedTranslation = nextText;
+    if (this.renderedTranslation !== translation) {
+      this.renderTranslation(translation);
+      this.renderedTranslation = translation;
     }
     this.renderVisibility();
   }
 
   private renderTranslation(text: string): void {
     if (!this.translation) return;
-    const lines =
-      this.sentenceBreaks && text !== ja.translating
-        ? text.split('\n').filter((line) => line.trim())
-        : [text];
+    const lines = this.sentenceBreaks
+      ? text.split('\n').filter((line) => line.trim())
+      : [text];
     this.translation.replaceChildren();
     for (const line of lines.length > 0 ? lines : [text]) {
       const block = document.createElement('div');
@@ -424,7 +431,7 @@ export class SubtitleOverlay {
     const showLines =
       !this.statusMessage && !this.adMode && this.renderedCueId != null;
     this.original.hidden = !showLines;
-    this.translation.hidden = !showLines;
+    this.translation.hidden = !showLines || !this.activeTranslation;
     if (this.notice) {
       this.notice.hidden = !showLines || !this.noticeMessage;
       this.notice.textContent = this.noticeMessage ?? '';

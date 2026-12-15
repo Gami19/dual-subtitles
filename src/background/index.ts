@@ -10,16 +10,14 @@ import { punctuationCacheId } from '../core/punctuation/prompt';
 import { resolvePunctuationProvider } from '../core/punctuation/select';
 import { translateBatch } from '../core/translate/batch';
 import { engineCacheId, MemoryTranslationCache } from '../core/translate/cache';
-import type { Settings, TranslationRequest } from '../core/types';
+import type { TranslationRequest } from '../core/types';
 import { loadCache, saveCache } from '../storage/cache-store';
 import { loadSettings } from '../storage/settings-store';
-import { translateWithDeepL } from './providers/deepl';
-import { translateWithGoogle } from './providers/google';
-import { translateWithOpenAI } from './providers/openai';
 import {
   punctuateWithResolvedProvider,
   readChromeAiAvailability,
 } from './punctuation';
+import { translateAll } from './translate-many';
 
 const MAX_TEXTS = 80;
 
@@ -46,12 +44,12 @@ chrome.runtime.onMessage.addListener(
       try {
         const settings = await loadSettings();
         const cache = MemoryTranslationCache.from(await loadCache());
-        const results = await translateBatch(toRequests(message), {
-          engineId: engineCacheId(settings.engine, settings.openaiModel),
+        const results = await translateAll(
+          toRequests(message),
+          settings,
           cache,
-          concurrency: settings.engine === 'google' ? 3 : 2,
-          translate: (request) => translateWithSettings(settings, request),
-        });
+          engineCacheId(settings.engine, settings.openaiModel),
+        );
         await saveCache(cache.toJSON());
         const response: TranslateResponse = {
           translations: results.map((result) => result.text),
@@ -83,16 +81,6 @@ function toRequests(message: {
     mode: message.mode,
     context: message.contexts?.[index],
   }));
-}
-
-async function translateWithSettings(
-  settings: Settings,
-  request: TranslationRequest,
-): Promise<string> {
-  if (settings.engine === 'deepl') return translateWithDeepL(request, settings);
-  if (settings.engine === 'openai')
-    return translateWithOpenAI(request, settings);
-  return translateWithGoogle(request);
 }
 
 async function punctuateRequest(
