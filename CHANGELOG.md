@@ -1,5 +1,9 @@
 # 変更履歴
 
+## 0.4.3
+
+- MIT ライセンスを追加し、配布用 zip にも LICENSE を含める（`ec2f125`）
+
 ## 0.4.2
 
 - 一般向けの README と画面の見本を追加し、開発者向けの説明を `docs/DEVELOPMENT.md` に分けた。配布用 zip を作る `npm run package` を追加（`9827b26`）
