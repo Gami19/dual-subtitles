@@ -15,4 +15,7 @@ execFileSync('zip', ['-r', '-q', zipPath, '.'], {
   cwd: resolve(root, 'dist'),
   stdio: 'inherit',
 });
+execFileSync('zip', ['-q', '-j', zipPath, resolve(root, 'LICENSE')], {
+  stdio: 'inherit',
+});
 console.log(zipPath);

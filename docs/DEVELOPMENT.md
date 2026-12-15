@@ -29,7 +29,7 @@ npm run lint
 npm run package
 ```
 
-`dist/` をビルドし、中身を `dual-subtitles-v<version>.zip` にまとめます。`manifest.json` が zip の直下に来るので、展開したフォルダをそのまま Chrome に読み込めます。zip 自体はリポジトリにコミットしません。
+`dist/` をビルドし、中身と `LICENSE` を `dual-subtitles-v<version>.zip` にまとめます。`manifest.json` が zip の直下に来るので、展開したフォルダをそのまま Chrome に読み込めます。zip 自体はリポジトリにコミットしません。
 
 ## アーキテクチャ
 

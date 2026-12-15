@@ -2,6 +2,7 @@
   "name": "dualsubs",
   "private": true,
   "version": "0.4.2",
+  "license": "MIT",
   "type": "module",
   "description": "YouTubeで二か国語字幕と単語調べができる学習用Chrome拡張",
   "scripts": {
