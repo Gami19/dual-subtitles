@@ -1,44 +1,122 @@
 import { describe, expect, it } from 'vitest';
 import {
+  fallbackNotice,
+  isAsrTrack,
   languageMatches,
   selectCaptionTrack,
 } from '../src/core/captions/select-track';
 import type { CaptionTrack } from '../src/core/types';
+import { parseCaptionTracks } from '../src/platforms/youtube/player-response';
 
 const tracks: CaptionTrack[] = [
-  { baseUrl: 'https://example.com/ja-asr', languageCode: 'ja', kind: 'asr' },
-  { baseUrl: 'https://example.com/en-asr', languageCode: 'en', kind: 'asr' },
-  { baseUrl: 'https://example.com/en', languageCode: 'en-US' },
-  { baseUrl: 'https://example.com/zh', languageCode: 'zh-CN' },
+  {
+    baseUrl: 'https://example.com/ja-asr',
+    languageCode: 'ja',
+    kind: 'asr',
+    vssId: 'a.ja',
+  },
+  {
+    baseUrl: 'https://example.com/en-asr',
+    languageCode: 'en',
+    kind: 'asr',
+    vssId: 'a.en',
+  },
+  { baseUrl: 'https://example.com/en', languageCode: 'en-US', vssId: '.en-US' },
+  { baseUrl: 'https://example.com/zh', languageCode: 'zh-CN', vssId: '.zh-CN' },
 ];
 
 describe('selectCaptionTrack', () => {
-  it('matches regional and Chinese codes', () => {
+  it('matches regional codes, en-orig, and Chinese variants', () => {
     expect(languageMatches('en-US', 'en')).toBe(true);
+    expect(languageMatches('en-GB', 'en')).toBe(true);
+    expect(languageMatches('en-orig', 'en')).toBe(true);
     expect(languageMatches('zh-CN', 'zh-Hans')).toBe(true);
     expect(languageMatches('zh-Hant', 'zh-TW')).toBe(true);
     expect(languageMatches('ja', 'en')).toBe(false);
   });
 
-  it('prefers a manual track for an explicit language and does not fall back', () => {
-    expect(selectCaptionTrack(tracks, 'en')?.baseUrl).toBe(
+  it('prefers a manual track over asr for the requested language', () => {
+    expect(selectCaptionTrack(tracks, 'en')?.track.baseUrl).toBe(
       'https://example.com/en',
     );
-    expect(selectCaptionTrack(tracks, 'zh-Hans')?.languageCode).toBe('zh-CN');
-    expect(selectCaptionTrack(tracks, 'fr')).toBeNull();
+    expect(selectCaptionTrack(tracks, 'en')?.fallback).toBe(false);
+    expect(selectCaptionTrack(tracks, 'zh-Hans')?.track.languageCode).toBe(
+      'zh-CN',
+    );
+    expect(selectCaptionTrack(tracks, 'ja')?.track.kind).toBe('asr');
+    expect(
+      isAsrTrack({ baseUrl: 'x', languageCode: 'en', vssId: 'a.en' }),
+    ).toBe(true);
+  });
+
+  it('falls back to the video language when the requested one is missing', () => {
+    const japaneseOnly: CaptionTrack[] = [
+      { baseUrl: 'https://example.com/ja', languageCode: 'ja', vssId: '.ja' },
+      {
+        baseUrl: 'https://example.com/ja-asr',
+        languageCode: 'ja',
+        kind: 'asr',
+        vssId: 'a.ja',
+      },
+    ];
+    const choice = selectCaptionTrack(japaneseOnly, 'en', 'ja');
+    if (!choice) throw new Error('expected a fallback track');
+    expect(choice.fallback).toBe(true);
+    expect(choice.track.baseUrl).toBe('https://example.com/ja');
+    expect(fallbackNotice('en', choice)).toBe(
+      '英語の字幕がないため、日本語の字幕を表示しています（利用可能: 日本語）',
+    );
+  });
+
+  it('uses an asr track in another language when that is all the video has', () => {
+    const onlyAsr: CaptionTrack[] = [
+      {
+        baseUrl: 'https://example.com/ja-asr',
+        languageCode: 'ja',
+        vssId: 'a.ja',
+      },
+    ];
+    const choice = selectCaptionTrack(onlyAsr, 'en', 'ja');
+    if (!choice) throw new Error('expected an asr fallback');
+    expect(choice.fallback).toBe(true);
+    expect(choice.track.kind).toBeUndefined();
+    expect(isAsrTrack(choice.track)).toBe(true);
   });
 
   it('auto mode prefers a manual track that is not the target language', () => {
-    expect(selectCaptionTrack(tracks, 'auto', 'ja')?.baseUrl).toBe(
+    expect(selectCaptionTrack(tracks, 'auto', 'ja')?.track.baseUrl).toBe(
       'https://example.com/en',
     );
-  });
-
-  it('uses an auto-generated track when that is all the language has', () => {
-    expect(selectCaptionTrack(tracks, 'ja')?.kind).toBe('asr');
+    expect(selectCaptionTrack(tracks, 'auto', 'ja')?.fallback).toBe(false);
   });
 
   it('returns null when there are no tracks', () => {
     expect(selectCaptionTrack([], 'auto')).toBeNull();
+    expect(selectCaptionTrack([], 'en')).toBeNull();
+  });
+
+  it('reads a.en versus .en from the player response', () => {
+    const parsed = parseCaptionTracks({
+      captions: {
+        playerCaptionsTracklistRenderer: {
+          captionTracks: [
+            { baseUrl: 'https://example.com/asr', vssId: 'a.en' },
+            {
+              baseUrl: 'https://example.com/manual',
+              vssId: '.en-orig',
+              languageCode: 'en-orig',
+            },
+          ],
+        },
+      },
+    });
+    expect(parsed[0]).toMatchObject({
+      languageCode: 'en',
+      kind: 'asr',
+      vssId: 'a.en',
+    });
+    const choice = selectCaptionTrack(parsed, 'en');
+    expect(choice?.fallback).toBe(false);
+    expect(choice?.track.baseUrl).toBe('https://example.com/manual');
   });
 });

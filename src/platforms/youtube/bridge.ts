@@ -69,6 +69,9 @@ function sanitizeResult(value: unknown): CaptionLoadResult {
       languageCode: value.languageCode,
       trackKind: typeof value.trackKind === 'string' ? value.trackKind : null,
       ...(timedWords.length > 0 ? { timedWords } : {}),
+      ...(typeof value.notice === 'string' && value.notice.trim()
+        ? { notice: value.notice.slice(0, 240) }
+        : {}),
     };
   }
   const reason = value.reason;

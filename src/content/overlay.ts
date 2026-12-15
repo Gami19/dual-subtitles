@@ -30,6 +30,7 @@ export class SubtitleOverlay {
   private original: HTMLDivElement | null = null;
   private translation: HTMLDivElement | null = null;
   private status: HTMLDivElement | null = null;
+  private notice: HTMLDivElement | null = null;
   private popup: HTMLDivElement | null = null;
   private popupWord: HTMLElement | null = null;
   private popupMeaning: HTMLElement | null = null;
@@ -38,6 +39,7 @@ export class SubtitleOverlay {
   private saveButton: HTMLButtonElement | null = null;
   private sourceLang = 'en';
   private statusMessage: string | null = null;
+  private noticeMessage: string | null = null;
   private adMode = false;
   private renderedCueId: string | null = null;
   private activeTranslation: string | null = null;
@@ -82,11 +84,15 @@ export class SubtitleOverlay {
     translation.className = 'line translation';
     translation.dataset.testid = 'dualsubs-translation';
     translation.setAttribute('aria-live', 'polite');
+    const notice = document.createElement('div');
+    notice.className = 'line notice';
+    notice.dataset.testid = 'dualsubs-notice';
+    notice.hidden = true;
     const status = document.createElement('div');
     status.className = 'line status';
     status.dataset.testid = 'dualsubs-status';
     status.hidden = true;
-    subs.append(original, translation, status);
+    subs.append(notice, original, translation, status);
 
     const popup = this.buildPopup();
     shadow.append(style, subs, popup);
@@ -96,6 +102,7 @@ export class SubtitleOverlay {
     this.original = original;
     this.translation = translation;
     this.status = status;
+    this.notice = notice;
     document.addEventListener('keydown', this.onKeyDown);
     document.addEventListener('pointerdown', this.onPointerDown, true);
     this.renderVisibility();
@@ -109,6 +116,7 @@ export class SubtitleOverlay {
     this.original = null;
     this.translation = null;
     this.status = null;
+    this.notice = null;
     this.popup = null;
     this.popupState = null;
     this.renderedCueId = null;
@@ -120,6 +128,12 @@ export class SubtitleOverlay {
 
   setSourceLang(sourceLang: string): void {
     this.sourceLang = sourceLang;
+  }
+
+  setNotice(message: string | null): void {
+    this.noticeMessage = message;
+    if (this.notice) this.notice.textContent = message ?? '';
+    this.renderVisibility();
   }
 
   setStatus(message: string | null): void {
@@ -340,6 +354,10 @@ export class SubtitleOverlay {
       !this.statusMessage && !this.adMode && this.renderedCueId != null;
     this.original.hidden = !showLines;
     this.translation.hidden = !showLines;
+    if (this.notice) {
+      this.notice.hidden = !showLines || !this.noticeMessage;
+      this.notice.textContent = this.noticeMessage ?? '';
+    }
     this.host.hidden = this.adMode;
   }
 }

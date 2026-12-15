@@ -55,9 +55,10 @@
   font-weight: 500;
 }
 
-.status {
+.status,
+.notice {
   color: #f0d7a2;
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .word {

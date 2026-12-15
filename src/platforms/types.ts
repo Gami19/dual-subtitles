@@ -11,6 +11,8 @@ export type CaptionLoadResult =
       trackKind: string | null;
       /** Present for auto-generated tracks so punctuation can be mapped back. */
       timedWords?: TimedWord[];
+      /** Shown with the cues when the requested language was missing. */
+      notice?: string;
     }
   | { ok: false; reason: CaptionFailureReason; message: string };
 

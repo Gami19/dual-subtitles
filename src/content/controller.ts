@@ -4,7 +4,7 @@ import type { Cue } from '../core/types';
 import { createSavedWord } from '../core/words';
 import { ja } from '../i18n/ja';
 import type { Platform } from '../platforms/types';
-import { dualsubsLog, dualsubsWarn } from '../platforms/youtube/log';
+import { dualsubsLog } from '../platforms/youtube/log';
 import { canonicalWatchUrl } from '../platforms/youtube/url';
 import { loadSettings } from '../storage/settings-store';
 import { addWord } from '../storage/words-store';
@@ -110,6 +110,7 @@ export function startPlatform(platform: Platform): void {
       targetLang = settings.targetLang;
       trackLang = settings.sourceLang === 'auto' ? 'en' : settings.sourceLang;
       overlay.mount(container, settings.fontSize, trackLang);
+      overlay.setNotice(null);
       overlay.setStatus(ja.loadingCaptions);
       platform.hideNativeSubtitles(true);
 
@@ -121,6 +122,7 @@ export function startPlatform(platform: Platform): void {
       if (token !== session) return;
       if (!result.ok) {
         dualsubsLog('captions unavailable', result.reason, result.message);
+        overlay.setNotice(null);
         overlay.setStatus(result.message);
         platform.hideNativeSubtitles(false);
         return;
@@ -144,12 +146,13 @@ export function startPlatform(platform: Platform): void {
           cues = refined;
           dualsubsLog('asr punctuation applied', `${cues.length} cues`);
         } else {
-          dualsubsWarn('asr punctuation fell back to pause segmentation');
+          dualsubsLog('asr punctuation fell back to pause segmentation');
         }
       }
       trackLang = result.languageCode;
       overlay.setSourceLang(trackLang);
       overlay.setFontSize(settings.fontSize);
+      overlay.setNotice(result.notice ?? null);
       overlay.setStatus(null);
       platform.hideNativeSubtitles(true);
       lastTimeMs = nextVideo.currentTime * 1000;

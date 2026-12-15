@@ -1,6 +1,9 @@
 import { prepareAsrCaptions } from '../../core/captions/asr';
 import { parseTranscript } from '../../core/captions/parse';
-import { selectCaptionTrack } from '../../core/captions/select-track';
+import {
+  fallbackNotice,
+  selectCaptionTrack,
+} from '../../core/captions/select-track';
 import { isRecord } from '../../core/guard';
 import type { CaptionTrack } from '../../core/types';
 import { ja } from '../../i18n/ja';
@@ -89,24 +92,30 @@ async function loadFromPlayer(
   if (tracks.length === 0)
     return { ok: false, reason: 'no-captions', message: ja.noCaptions };
 
-  const track = selectCaptionTrack(
+  const choice = selectCaptionTrack(
     tracks,
     request.sourceLang,
     request.targetLang,
   );
-  if (!track) return { ok: false, reason: 'no-track', message: ja.noTrack };
+  if (!choice)
+    return { ok: false, reason: 'no-captions', message: ja.noCaptions };
+  const track = choice.track;
+  const notice = choice.fallback
+    ? fallbackNotice(request.sourceLang, choice)
+    : null;
+  if (notice) dualsubsLog(notice);
 
   const cache = hookState().cache;
   const cached = cache.find(request.videoId, track.languageCode, track.kind);
   if (cached && parseTranscript(cached.body).length > 0) {
     dualsubsLog('using caption body already captured from the player');
-    return finishTrack(cached.body, track);
+    return finishTrack(cached.body, track, notice);
   }
 
   const direct = await tryDirectFetch(track.baseUrl);
   if (direct) {
     dualsubsLog('direct baseUrl fetch returned captions');
-    return finishTrack(direct, track);
+    return finishTrack(direct, track, notice);
   }
 
   const player = getPlayer();
@@ -133,7 +142,7 @@ async function loadFromPlayer(
 
   if (hit && parseTranscript(hit.body).length > 0) {
     dualsubsLog('player timedtext captured');
-    return finishTrack(hit.body, track);
+    return finishTrack(hit.body, track, notice);
   }
   if (hit) {
     dualsubsWarn('player timedtext did not parse', hit.body.slice(0, 120));
@@ -147,7 +156,11 @@ async function loadFromPlayer(
   return { ok: false, reason: 'fetch-failed', message: ja.captionsEmpty };
 }
 
-function finishTrack(body: string, track: CaptionTrack): CaptionLoadResult {
+function finishTrack(
+  body: string,
+  track: CaptionTrack,
+  notice: string | null,
+): CaptionLoadResult {
   if (track.kind === 'asr') {
     const prepared = prepareAsrCaptions(body);
     if (prepared.cues.length > 0) {
@@ -161,6 +174,7 @@ function finishTrack(body: string, track: CaptionTrack): CaptionLoadResult {
         languageCode: track.languageCode,
         trackKind: 'asr',
         timedWords: prepared.words,
+        ...(notice ? { notice } : {}),
       };
     }
   }
@@ -173,6 +187,7 @@ function finishTrack(body: string, track: CaptionTrack): CaptionLoadResult {
     cues,
     languageCode: track.languageCode,
     trackKind: track.kind ?? null,
+    ...(notice ? { notice } : {}),
   };
 }
 
@@ -391,13 +406,22 @@ function respond(requestId: string, result: CaptionLoadResult): void {
     requestId,
     result,
   };
-  if (result.ok)
+  if (result.ok) {
     dualsubsLog(
       'caption response',
       result.languageCode,
       `${result.cues.length} cues`,
+      result.notice ?? '',
     );
-  else dualsubsWarn('caption response', result.reason, result.message);
+  } else if (
+    result.reason === 'no-captions' ||
+    result.reason === 'no-track' ||
+    result.reason === 'not-ready'
+  ) {
+    dualsubsLog('caption response', result.reason, result.message);
+  } else {
+    dualsubsWarn('caption response', result.reason, result.message);
+  }
   window.postMessage(message, '*');
 }
 

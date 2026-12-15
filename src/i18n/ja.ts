@@ -102,7 +102,10 @@ export const LANGUAGE_OPTIONS = [
 ] as const;
 
 export function languageLabel(code: string): string {
-  return LANGUAGE_OPTIONS.find((item) => item.code === code)?.label ?? code;
+  const exact = LANGUAGE_OPTIONS.find((item) => item.code === code);
+  if (exact) return exact.label;
+  const base = code.toLowerCase().split('-')[0] ?? code;
+  return LANGUAGE_OPTIONS.find((item) => item.code === base)?.label ?? code;
 }
 
 export function engineLabel(engine: string): string {

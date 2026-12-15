@@ -8,18 +8,24 @@ export function parseCaptionTracks(response: unknown): CaptionTrack[] {
   const tracks: CaptionTrack[] = [];
   for (const item of list) {
     if (!isRecord(item)) continue;
-    if (
-      typeof item.baseUrl !== 'string' ||
-      typeof item.languageCode !== 'string'
-    )
-      continue;
+    if (typeof item.baseUrl !== 'string') continue;
+    const languageCode =
+      typeof item.languageCode === 'string' ? item.languageCode : '';
+    const vssId = typeof item.vssId === 'string' ? item.vssId : '';
+    if (!languageCode && !vssId) continue;
     const track: CaptionTrack = {
       baseUrl: item.baseUrl,
-      languageCode: item.languageCode,
+      languageCode,
     };
-    if (typeof item.kind === 'string') track.kind = item.kind;
     if (typeof item.vssId === 'string' && item.vssId.trim())
       track.vssId = item.vssId;
+    if (!track.languageCode && track.vssId) {
+      const fromVss = track.vssId.replace(/^a\./, '').replace(/^\./, '');
+      if (fromVss) track.languageCode = fromVss;
+    }
+    if (typeof item.kind === 'string') track.kind = item.kind;
+    else if (track.vssId?.startsWith('a.')) track.kind = 'asr';
+    if (!track.languageCode) continue;
     const name = trackName(item.name);
     if (name) track.name = name;
     tracks.push(track);
