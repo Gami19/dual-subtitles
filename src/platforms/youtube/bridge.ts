@@ -4,9 +4,25 @@ import type { Cue, TimedWord } from '../../core/types';
 import { ja } from '../../i18n/ja';
 import type { CaptionLoadResult } from '../types';
 import { dualsubsWarn } from './log';
-import { BRIDGE_SOURCE } from './protocol';
+import { BRIDGE_SOURCE, type BridgePresenceMessage } from './protocol';
 
 const TIMEOUT_MS = 16000;
+const pendingCancels = new Set<() => void>();
+let bridgeClosed = false;
+
+export function postYouTubePresence(kind: BridgePresenceMessage['kind']): void {
+  if (kind === 'bye') bridgeClosed = true;
+  if (bridgeClosed && kind !== 'bye') return;
+  window.postMessage({ source: BRIDGE_SOURCE, kind }, '*');
+}
+
+/** Drop in-flight caption waits and tell the page script to stop replying. */
+export function closeYouTubeCaptionBridge(): void {
+  bridgeClosed = true;
+  postYouTubePresence('bye');
+  for (const cancel of [...pendingCancels]) cancel();
+  pendingCancels.clear();
+}
 
 export function requestYouTubeCaptions(
   videoId: string,
@@ -14,16 +30,36 @@ export function requestYouTubeCaptions(
   targetLang: string,
 ): Promise<CaptionLoadResult> {
   const requestId = createId();
+  if (bridgeClosed) {
+    return Promise.resolve({
+      ok: false,
+      reason: 'not-ready',
+      message: ja.captionsNotReady,
+    });
+  }
   return new Promise((resolve) => {
-    const timer = window.setTimeout(() => {
+    let settled = false;
+    let timer = 0;
+    const finish = (result: CaptionLoadResult, warnTimeout: boolean) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
       window.removeEventListener('message', onMessage);
-      dualsubsWarn(
-        'timed out waiting for the page script to return captions',
-        videoId,
+      pendingCancels.delete(cancel);
+      if (warnTimeout) {
+        dualsubsWarn(
+          'timed out waiting for the page script to return captions',
+          videoId,
+        );
+      }
+      resolve(result);
+    };
+    const cancel = () => {
+      finish(
+        { ok: false, reason: 'not-ready', message: ja.captionsNotReady },
+        false,
       );
-      resolve({ ok: false, reason: 'not-ready', message: ja.captionsNotReady });
-    }, TIMEOUT_MS);
-
+    };
     const onMessage = (event: MessageEvent) => {
       if (event.source !== window) return;
       const data = event.data;
@@ -34,11 +70,16 @@ export function requestYouTubeCaptions(
         data.requestId !== requestId
       )
         return;
-      window.clearTimeout(timer);
-      window.removeEventListener('message', onMessage);
-      resolve(sanitizeResult(data.result));
+      finish(sanitizeResult(data.result), false);
     };
 
+    timer = window.setTimeout(() => {
+      finish(
+        { ok: false, reason: 'not-ready', message: ja.captionsNotReady },
+        true,
+      );
+    }, TIMEOUT_MS);
+    pendingCancels.add(cancel);
     window.addEventListener('message', onMessage);
     window.postMessage(
       {

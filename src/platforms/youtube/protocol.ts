@@ -11,6 +11,11 @@ export interface BridgeRequest {
   targetLang: string;
 }
 
+export interface BridgePresenceMessage {
+  source: typeof BRIDGE_SOURCE;
+  kind: 'hello' | 'heartbeat' | 'bye';
+}
+
 export interface BridgeResponse {
   source: typeof BRIDGE_SOURCE;
   kind: 'response';

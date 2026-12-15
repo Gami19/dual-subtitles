@@ -10,14 +10,20 @@ import { isRecord } from '../../core/guard';
 import type { CaptionTrack } from '../../core/types';
 import { ja } from '../../i18n/ja';
 import type { CaptionLoadResult } from '../types';
-import { dualsubsLog, dualsubsWarn } from './log';
+import { dualsubsDebug, dualsubsLog, dualsubsWarn } from './log';
 import { parseCaptionTracks } from './player-response';
+import {
+  CONTENT_STALE_MS,
+  ContentPresence,
+  shouldReportCapture,
+} from './presence';
 import {
   BRIDGE_SOURCE,
   type BridgeRequest,
   type BridgeResponse,
 } from './protocol';
 import {
+  inspectTimedTextUrl,
   isYouTubeTimedTextUrl,
   summarizeTimedText,
   TimedTextCache,
@@ -29,6 +35,7 @@ import { getYouTubeVideoId } from './url';
 const HOOK_KEY = '__dualsubsTimedText';
 const PLAYER_WAIT_MS = 9000;
 const DIRECT_FETCH_MS = 4000;
+const contentPresence = new ContentPresence(CONTENT_STALE_MS);
 
 interface YouTubePlayerElement extends HTMLElement {
   getPlayerResponse?: () => unknown;
@@ -45,15 +52,33 @@ installTimedTextHook();
 
 window.addEventListener('message', (event: MessageEvent) => {
   if (event.source !== window) return;
+  if (notePresence(event.data)) return;
   const request = asRequest(event.data);
-  if (!request) return;
+  if (!request || !contentPresence.connected()) return;
   void handleRequest(request);
 });
 
+function notePresence(data: unknown): boolean {
+  if (!isRecord(data) || data.source !== BRIDGE_SOURCE) return false;
+  if (data.kind === 'bye') {
+    contentPresence.close();
+    return true;
+  }
+  if (data.kind === 'hello' || data.kind === 'heartbeat') {
+    contentPresence.hear();
+    return true;
+  }
+  return false;
+}
+
 async function handleRequest(request: BridgeRequest): Promise<void> {
+  if (!contentPresence.connected()) return;
   try {
-    respond(request.requestId, await loadFromPlayer(request));
+    const result = await loadFromPlayer(request);
+    if (!contentPresence.connected()) return;
+    respond(request.requestId, result);
   } catch (error) {
+    if (!contentPresence.connected()) return;
     dualsubsWarn('caption load threw', error);
     const message = error instanceof Error ? error.message : ja.captionsFailed;
     respond(request.requestId, { ok: false, reason: 'fetch-failed', message });
@@ -391,13 +416,12 @@ function noteCapture(
   body: string,
   via: 'fetch' | 'xhr',
 ): void {
-  const summary = summarizeTimedText(url, body);
-  if (!body.trim()) {
-    dualsubsLog(`captured empty ${via}`, summary);
-    return;
-  }
-  cache.add(url, body);
-  dualsubsLog(`captured ${via}`, summary, body.trim().slice(0, 80));
+  if (body.trim()) cache.add(url, body);
+  if (!contentPresence.connected()) return;
+  const capturedId = inspectTimedTextUrl(url)?.videoId ?? null;
+  const pageId = getYouTubeVideoId(new URL(location.href));
+  if (!shouldReportCapture(pageId, capturedId)) return;
+  dualsubsDebug(`captured ${via}`, summarizeTimedText(url, body));
 }
 
 function requestUrl(input: RequestInfo | URL): string {

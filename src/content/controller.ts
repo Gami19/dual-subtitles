@@ -1,9 +1,19 @@
 import { findActiveCue } from '../core/captions/sync';
+import {
+  isExtensionContextAlive,
+  isInvalidatedError,
+  markExtensionContextInvalidated,
+  onExtensionContextInvalidated,
+} from '../core/extension-context';
 import { toPublicSettings } from '../core/settings';
 import type { Cue } from '../core/types';
 import { createSavedWord } from '../core/words';
 import { ja } from '../i18n/ja';
 import type { Platform } from '../platforms/types';
+import {
+  closeYouTubeCaptionBridge,
+  postYouTubePresence,
+} from '../platforms/youtube/bridge';
 import { dualsubsLog } from '../platforms/youtube/log';
 import { canonicalWatchUrl } from '../platforms/youtube/url';
 import { loadSettings } from '../storage/settings-store';
@@ -198,6 +208,10 @@ export function startPlatform(platform: Platform): void {
           lastTimeMs = timeMs;
           paint();
         });
+      } catch (error) {
+        if (!isInvalidatedError(error) && isExtensionContextAlive()) {
+          dualsubsLog('caption boot failed', error);
+        }
       } finally {
         if (token === session) loading = false;
       }
@@ -253,8 +267,36 @@ export function startPlatform(platform: Platform): void {
     abandon();
     boot();
   });
-  chrome.storage.onChanged.addListener((changes, area) => {
+
+  const onSettingsChanged = (
+    changes: { [key: string]: chrome.storage.StorageChange },
+    area: string,
+  ) => {
+    if (!isExtensionContextAlive()) return;
     if (area === 'local' && changes.settings) boot();
+  };
+  onExtensionContextInvalidated(() => {
+    try {
+      chrome.storage.onChanged.removeListener(onSettingsChanged);
+    } catch {
+      // The chrome namespace is already unusable.
+    }
+  });
+  try {
+    if (isExtensionContextAlive()) {
+      chrome.storage.onChanged.addListener(onSettingsChanged);
+    }
+  } catch (error) {
+    if (isInvalidatedError(error)) markExtensionContextInvalidated();
+  }
+
+  postYouTubePresence('hello');
+  const heartbeat = window.setInterval(() => {
+    postYouTubePresence('heartbeat');
+  }, 2000);
+  window.addEventListener('pagehide', () => {
+    window.clearInterval(heartbeat);
+    closeYouTubeCaptionBridge();
   });
   boot();
 }

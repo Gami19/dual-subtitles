@@ -1,16 +1,29 @@
+import { chromeCall } from '../core/extension-context';
 import type { SavedWord } from '../core/types';
 import { sanitizeWords } from '../core/words';
 import { STORAGE_KEYS } from './keys';
 
 export async function loadWords(): Promise<SavedWord[]> {
-  const bag = await chrome.storage.local.get(STORAGE_KEYS.words);
-  return sanitizeWords(bag[STORAGE_KEYS.words]);
+  try {
+    const result = await chromeCall(() =>
+      chrome.storage.local.get(STORAGE_KEYS.words),
+    );
+    if (!result.ok) return [];
+    return sanitizeWords(result.value[STORAGE_KEYS.words]);
+  } catch {
+    return [];
+  }
 }
 
 export async function saveWords(words: readonly SavedWord[]): Promise<void> {
-  await chrome.storage.local.set({
-    [STORAGE_KEYS.words]: sanitizeWords(words),
-  });
+  const result = await chromeCall(() =>
+    chrome.storage.local.set({
+      [STORAGE_KEYS.words]: sanitizeWords(words),
+    }),
+  );
+  if (!result.ok) {
+    throw new Error('拡張機能が更新されました。タブを再読み込みしてください');
+  }
 }
 
 export async function addWord(word: SavedWord): Promise<SavedWord[]> {

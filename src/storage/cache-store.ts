@@ -1,9 +1,14 @@
+import { chromeCall } from '../core/extension-context';
 import { isRecord } from '../core/guard';
 import type { CacheEntry } from '../core/translate/cache';
 import { STORAGE_KEYS } from './keys';
 
 export async function loadCache(): Promise<Record<string, CacheEntry>> {
-  const bag = await chrome.storage.local.get(STORAGE_KEYS.cache);
+  const result = await chromeCall(() =>
+    chrome.storage.local.get(STORAGE_KEYS.cache),
+  );
+  if (!result.ok) return {};
+  const bag = result.value;
   const raw = bag[STORAGE_KEYS.cache];
   if (!isRecord(raw)) return {};
   const entries: Record<string, CacheEntry> = {};
@@ -20,7 +25,9 @@ export async function loadCache(): Promise<Record<string, CacheEntry>> {
 export async function saveCache(
   entries: Record<string, CacheEntry>,
 ): Promise<void> {
-  await chrome.storage.local.set({
-    [STORAGE_KEYS.cache]: entries,
-  });
+  await chromeCall(() =>
+    chrome.storage.local.set({
+      [STORAGE_KEYS.cache]: entries,
+    }),
+  );
 }
